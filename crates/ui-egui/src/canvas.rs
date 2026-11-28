@@ -3249,6 +3249,22 @@ fn fits_height(r: Rect, view_height: f32, pixels_per_point: f32) -> bool {
 /// scroll area with this frame's zoom, scrolling, tool input, overlays (form fields, comments,
 /// signature badges and sign tabs) and render requests.
 pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
+    // View ▸ Rulers: the pages get what the two strips leave, and the rulers are drawn once
+    // the pages are, so they know where each page ended up.
+    if !crate::rulers::shown(app, index) {
+        return pages_area(app, index, ui);
+    }
+    let full = ui.available_rect_before_wrap();
+    let body = crate::rulers::body(full);
+    // The same id as without rulers, so the scroll position survives turning them on and off.
+    let mut child = ui.new_child(egui::UiBuilder::new().max_rect(body).scope_id(ui.scope_id()));
+    child.set_clip_rect(body.intersect(ui.clip_rect()));
+    pages_area(app, index, &mut child);
+    crate::rulers::show(app, index, ui, full);
+}
+
+/// The pages of the document in view `index`, with everything on and over them.
+fn pages_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     let t = Tokens::get(ui.ctx());
     let can_paste_key = egui::Id::unique("can-paste-image");
     let can_paste_image = if ui.input(|i| i.pointer.secondary_pressed()) {

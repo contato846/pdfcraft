@@ -173,6 +173,7 @@ impl PdfCraftApp {
         v["lock_signed"] = serde_json::json!(self.session.lock_signed());
         v["bar_items"] = serde_json::json!(self.bar_items);
         v["assistant"] = self.assistant.settings.to_json();
+        v["rulers"] = serde_json::json!({ "on": self.rulers.on, "help_seen": self.rulers.help_seen });
         // Set apart: one more key inside the macro above passes serde_json's recursion limit.
         v["default_page_gaps"] = serde_json::Value::Bool(self.view_defaults.show_page_gaps);
         v["recent_limit"] = serde_json::json!(self.recent_limit);
@@ -242,6 +243,12 @@ impl PdfCraftApp {
             // startup on a mount that has stopped answering (#5682).
             self.recent_check.restored(r.iter().map(|f| f.path.clone()).collect());
             self.recent = r;
+        }
+        if let Some(on) = v["rulers"]["on"].as_bool() {
+            self.rulers.on = on;
+        }
+        if let Some(seen) = v["rulers"]["help_seen"].as_bool() {
+            self.rulers.help_seen = seen;
         }
         if v.get("assistant").is_some() {
             self.assistant.settings = crate::assistant::AssistantSettings::from_json(&v["assistant"]);

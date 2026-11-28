@@ -178,6 +178,8 @@ const PANE_COMMANDS: &[&str] = &["comment.list", "form.fields", "ui.dock.reset"]
 const MODES: &[&str] = &["view.full_screen", "view.read_mode", crate::viewer_prefs::TOGGLE];
 /// This build's reading aids: Read aloud and the Assistant.
 const READING: &[&str] = &["view.read_aloud", "view.read_aloud.pause", "view.assistant"];
+/// This build's rulers: one row of the View menu, which is long already.
+const RULERS: &[&str] = &["view.rulers", "view.rulers.help"];
 const PAGES: &[&str] = &[
     "page.organize",
     SEP,
@@ -367,6 +369,7 @@ impl PdfCraftApp {
         view.push(Node::Separator);
         view.extend(list(MODES, &mut used));
         view.extend(list(READING, &mut used));
+        view.push(Node::submenu(tl!("Rulers"), list(RULERS, &mut used)));
         view.push(Node::submenu(tl!("Display theme"), list(THEMES, &mut used)));
         view.push(Node::Separator);
         view.push(Node::submenu(tl!("Tools"), self.tools_menu(&used, mac)));
@@ -530,6 +533,7 @@ impl PdfCraftApp {
             "view.layout.two_up" => Some(view.is_some_and(|v| v.layout == PageLayout::TwoUp)),
             "view.continuous" => Some(view.is_some_and(|v| v.continuous())),
             "view.page_gaps" => Some(view.is_some_and(|v| v.show_page_gaps)),
+            "view.rulers" => Some(self.rulers.on),
             "view.layout.cover" => Some(view.is_some_and(|v| v.cover)),
             "view.full_screen" => Some(self.full_screen),
             "view.read_mode" => Some(self.mode == crate::Mode::Read),

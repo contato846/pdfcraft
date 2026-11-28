@@ -93,6 +93,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
                     item("Read aloud from this page", "mic", "view.read_aloud", Ready),
                     item("Assistant", "sparkles", "view.assistant", Ready),
                     item("Split book spreads", "columns-2", "page.split_spreads", Ready),
+                    item("Rulers", "ruler", "view.rulers", Ready),
                 ],
             },
             ToolSection {

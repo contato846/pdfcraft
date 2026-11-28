@@ -94,6 +94,7 @@ pub mod assistant;
 pub mod drm_social;
 pub mod house;
 pub mod read_aloud;
+pub mod rulers;
 mod spreads_ui;
 pub mod toc_ui;
 
@@ -875,6 +876,8 @@ pub struct PdfCraftApp {
     pub spread_draft: spreads_ui::SpreadDraft,
     /// View ▸ Assistant.
     pub assistant: assistant::Assistant,
+    /// View ▸ Rulers: whether they show, and each document's zero and guides.
+    pub rulers: rulers::Rulers,
     /// How the Assistant reaches the AI (the desktop app's network code; `None` in tests and on the web).
     pub ai_transport: Option<assistant::AiTransport>,
     spread_run: Option<spreads_ui::SpreadRun>,

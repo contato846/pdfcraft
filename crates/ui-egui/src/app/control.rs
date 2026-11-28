@@ -16,6 +16,34 @@ impl PdfCraftApp {
     pub fn set_option(&mut self, key: &str, value: &str) -> Result<(), String> {
         let view = self.active.and_then(|i| self.views.get_mut(i));
         match (key, view) {
+            ("rulers", _) => {
+                self.rulers.on = match value {
+                    "on" => true,
+                    "off" => false,
+                    _ => return Err("rulers must be on or off".into()),
+                };
+                // Set from outside, nobody is there to read how to use them.
+                self.rulers.help_seen = true;
+            }
+            // "x,y" in centimetres from the shown page's top-left corner.
+            ("ruler-zero", Some(view)) => {
+                let parsed = value.split_once(',').and_then(|(x, y)| Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?)));
+                let (x, y) = parsed.ok_or("ruler-zero must be x,y in centimetres, such as 2.5,3")?;
+                self.rulers.set_zero_cm(view.id, x, y)?;
+            }
+            // "h 2.5" or "v 3": a horizontal or vertical guide, in centimetres from the zero; "clear" removes all.
+            ("ruler-guide", Some(view)) => {
+                if value.trim() == "clear" {
+                    self.rulers.clear_guides(view.id);
+                } else {
+                    let parsed = value
+                        .trim()
+                        .split_once(' ')
+                        .and_then(|(d, at)| Some((matches!(d, "v" | "h").then_some(d == "v")?, at.trim().parse::<f32>().ok()?)));
+                    let (vertical, at) = parsed.ok_or("ruler-guide must be h or v and a distance in centimetres, such as h 2.5, or clear")?;
+                    self.rulers.add_guide_cm(view.id, vertical, at)?;
+                }
+            }
             ("hotbar-size", _) => {
                 let size: f32 = value.parse().map_err(|_| "hotbar-size must be 24–64 pixels")?;
                 if !size.is_finite() || !(24.0..=64.0).contains(&size) {

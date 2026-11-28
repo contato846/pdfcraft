@@ -13,7 +13,7 @@ const RECOMMENDED: [&str; 5] = ["organize", "comment", "form", "edit", "protect"
 
 /// The house's own routines come first: (command, one-line description, already in the
 /// catalogues as the dialog's own text). Label and icon come from the House tools group.
-const HOUSE_FIRST: [(&str, &str); 6] = [
+const HOUSE_FIRST: [(&str, &str); 7] = [
     ("house.finish", "Sets the house's document information and removes what other applications left in the file."),
     ("house.proof", "Marks every page with a watermark and protects the copy against changes and copying."),
     (
@@ -25,6 +25,7 @@ const HOUSE_FIRST: [(&str, &str); 6] = [
         "Reads the entries of the table of contents (a scan needs Recognize text first), finds the page of each one, and puts a link over each entry and a bookmark for it.",
     ),
     ("page.split_spreads", "Each page scanned with the book open becomes two pages, the left one first. The scan itself is not cut or recompressed."),
+    ("view.rulers", "Rulers in centimetres along the pages: read a position, move the zero, and pull out guides to compare one page with another."),
     ("view.assistant", "Ask about the open document: a summary, where something is said, what a passage means…"),
 ];
 

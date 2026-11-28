@@ -142,3 +142,27 @@
 	Lock a document once it is signed	Travar o documento depois de assinado
 	A signed document accepts nothing but new signatures. The first signature also records the lock in the file.	Um documento assinado não aceita nada além de novas assinaturas. A primeira assinatura também grava a trava no arquivo.
 	This document is signed, so it is locked: only new signatures can be added.	Este documento está assinado e, por isso, travado: só é possível acrescentar novas assinaturas.
+	Rulers	Réguas
+	How to use the rulers	Como usar as réguas
+	Rulers in centimetres along the pages: read a position, move the zero, and pull out guides to compare one page with another.	Réguas em centímetros ao longo das páginas: leia uma posição, mude o zero e puxe guias para comparar uma página com outra.
+	Put the zero back at the page's top-left corner	Voltar o zero ao canto superior esquerdo da página
+	Remove all guides	Remover todas as guias
+	Hide the rulers	Ocultar as réguas
+	Ruler zero	Zero das réguas
+	Drag onto the page to set the zero there. Double-click to put it back at the page's corner.	Arraste para a página para definir o zero ali. Clique duas vezes para devolvê-lo ao canto da página.
+	Drag down onto the page for a horizontal guide. Right-click for more.	Arraste para baixo, até a página, para criar uma guia horizontal. Clique com o botão direito para mais opções.
+	Drag right onto the page for a vertical guide. Right-click for more.	Arraste para a direita, até a página, para criar uma guia vertical. Clique com o botão direito para mais opções.
+	Reading a position	Ler uma posição
+	Move the pointer over a page: the X and Y at the top left of the pages say how far it is from the zero, in centimetres. The numbers on the rulers are centimetres; the small ticks are millimetres.	Passe o ponteiro sobre a página: o X e o Y, no alto à esquerda, dizem a que distância ele está do zero, em centímetros. Os números das réguas são centímetros; os traços pequenos são milímetros.
+	The zero	O zero
+	It starts at the top-left corner of each page. To measure from somewhere else, drag the cross in the corner where the rulers meet onto the page and let go at the new zero. Double-click that cross to put the zero back.	Ele começa no canto superior esquerdo de cada página. Para medir a partir de outro ponto, arraste a cruz do canto onde as réguas se encontram até a página e solte no novo zero. Clique duas vezes nessa cruz para devolver o zero ao canto.
+	Guides	Guias
+	Drag from the top ruler down onto the page for a horizontal line, or from the left ruler for a vertical one. Each guide shows its distance from the zero, and two guides show the distance between them.	Arraste da régua de cima até a página para criar uma linha horizontal, ou da régua da esquerda para uma vertical. Cada guia mostra a sua distância até o zero, e duas guias mostram a distância entre elas.
+	Comparing pages	Comparar páginas
+	A guide is drawn on every page at the same distance from the page's corner. Set one on a margin or an element, then go to another page: what lines up there is at the same measure.	A guia aparece em todas as páginas, à mesma distância do canto de cada uma. Ponha uma guia numa margem ou num elemento e vá a outra página: o que estiver alinhado com ela está na mesma medida.
+	Moving and removing	Mover e remover
+	Drag a guide's small triangle on the ruler to move it; let it go outside the pages to remove it. Right-click a ruler to remove all guides or put the zero back.	Arraste o pequeno triângulo da guia, na régua, para movê-la; solte-o fora das páginas para removê-la. Clique com o botão direito numa régua para remover todas as guias ou devolver o zero ao canto.
+	Whole millimetres	Milímetros inteiros
+	Hold Shift while letting go and the zero or the guide lands on a whole millimetre. Zoom in for a finer aim: the zoom never changes a measure.	Segure Shift ao soltar e o zero ou a guia cai num milímetro inteiro. Aumente o zoom para mirar com mais precisão: o zoom nunca altera a medida.
+	Rulers are turned on and off in View ▸ Rulers (Ctrl+R).	As réguas são ligadas e desligadas em Exibir ▸ Réguas (Ctrl+R).
+	Got it	Entendi

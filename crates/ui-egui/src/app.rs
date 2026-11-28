@@ -374,6 +374,7 @@ impl PdfCraftApp {
             read_prefs: read_aloud::ReadAloudPrefs::default(),
             spread_draft: spreads_ui::SpreadDraft::default(),
             assistant: assistant::Assistant::default(),
+            rulers: crate::rulers::Rulers::default(),
             ai_transport: None,
             spread_run: None,
             print_draft: PrintDraft::default(),
@@ -948,6 +949,7 @@ impl PdfCraftApp {
         palette::show(self, &ctx);
         dialogs::show(self, &ctx);
         read_aloud::bar(&ctx, self);
+        crate::rulers::help_window(self, &ctx);
         self.show_progress(&ctx);
         widgets::toast(self, &ctx);
         self.finish_render_frame(&ctx);

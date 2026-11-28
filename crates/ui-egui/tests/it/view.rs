@@ -2722,7 +2722,9 @@ fn long_view_menu_fits_a_short_window() {
     crate::support::open_menu(&mut h, "View");
     h.run_steps(2);
     crate::support::menu_row(&h, "Rotate view").hover();
-    h.event(wheel(MouseWheelUnit::Point, -1000.0, TouchPhase::Move));
+    // Far enough to bring Side panels up into view, not to the end of the menu: this build's
+    // View menu has rows of its own after it, and scrolled to the end it would leave above.
+    h.event(wheel(MouseWheelUnit::Point, -120.0, TouchPhase::Move));
     h.run_steps(6);
     let after = crate::support::menu_row(&h, "Side panels").rect().bottom();
     assert!(after <= 400.0, "the menu scrolls Side panels into view: {after}");

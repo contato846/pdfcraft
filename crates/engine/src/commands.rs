@@ -352,6 +352,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     c("house.initials", "Initial every page…", None, None, Annotate, "signature"),
     c("view.read_aloud", "Read aloud from this page", VIEW, None, Document, "mic"),
     c("view.assistant", "Assistant", VIEW, None, Document, "sparkles"),
+    c("view.rulers", "Rulers", VIEW, Some(Shortcut::cmd("R")), Document, "ruler"),
+    c("view.rulers.help", "How to use the rulers", VIEW, None, Document, "circle-help"),
     c("view.read_aloud.pause", "Pause or resume reading aloud", VIEW, None, Document, "mic"),
     c("form.field.properties", "Field properties…", None, None, HasFields, "settings-2"),
     c("form.add.text", "Add a text field", None, None, Modification, "text-cursor-input"),
