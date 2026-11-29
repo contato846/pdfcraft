@@ -368,6 +368,7 @@ impl PdfCraftApp {
             finish_draft: house::FinishDraft::default(),
             proof_draft: house::ProofDraft::default(),
             drm_draft: drm_social::DrmDraft::default(),
+            drm_style: None,
             toc_draft: toc_ui::TocDraft::default(),
             drm_password: None,
             initials_draft: house::InitialsDraft::default(),

@@ -33,9 +33,13 @@ pub struct DrmDraft {
     pub date: String,
     /// The permissions password: 8 letters and digits made when the dialog opens; editable.
     pub password: String,
-    /// The colour of the marks (the name across the page, the footer, the licence title): red
-    /// unless changed.
+    /// The colour of the licensee's line at the top and bottom of the pages: red unless changed.
     pub color: [f64; 3],
+    /// The colour of the name across the page: red unless changed.
+    pub diagonal_color: [f64; 3],
+    /// The colours of the licence page: its title (red unless changed) and its text (near black).
+    pub licence_title_color: [f64; 3],
+    pub licence_text_color: [f64; 3],
     /// Where the licensee's line goes: the top of each page, the bottom, and the name across the
     /// page, in any combination (at least one). Footer and diagonal unless changed.
     pub in_header: bool,
@@ -60,6 +64,9 @@ impl Default for DrmDraft {
             date: String::new(),
             password: String::new(),
             color: DEFAULT_COLOR,
+            diagonal_color: DEFAULT_COLOR,
+            licence_title_color: DEFAULT_COLOR,
+            licence_text_color: DEFAULT_TEXT_COLOR,
             in_header: false,
             in_footer: true,
             diagonal: true,
@@ -116,6 +123,52 @@ pub fn clear_offset(page: Raster<'_>, from_top: bool, start: f64, height: f64, l
 
 /// The marks' colour until changed: a dark red that reads on paper and on screen.
 pub const DEFAULT_COLOR: [f64; 3] = [0.78, 0.09, 0.09];
+/// The licence page's text unless changed: near black.
+pub const DEFAULT_TEXT_COLOR: [f64; 3] = [0.15, 0.15, 0.15];
+
+/// The look of a licensed copy that is kept from one copy to the next: the colours, which marks
+/// go on the pages, and whether printing is allowed. Kept in this computer's settings.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct DrmStyle {
+    pub color: [f64; 3],
+    pub diagonal_color: [f64; 3],
+    pub licence_title_color: [f64; 3],
+    pub licence_text_color: [f64; 3],
+    pub in_header: bool,
+    pub in_footer: bool,
+    pub diagonal: bool,
+    pub allow_printing: bool,
+}
+
+impl DrmStyle {
+    /// The look of `draft`. Colours are kept within 0..=1, whatever a settings file held.
+    pub fn of(draft: &DrmDraft) -> Self {
+        Self {
+            color: draft.color,
+            diagonal_color: draft.diagonal_color,
+            licence_title_color: draft.licence_title_color,
+            licence_text_color: draft.licence_text_color,
+            in_header: draft.in_header,
+            in_footer: draft.in_footer,
+            diagonal: draft.diagonal,
+            allow_printing: draft.allow_printing,
+        }
+    }
+
+    /// Give `draft` this look. A stored colour that is not a colour (not finite) is left out,
+    /// and a look with no mark at all keeps the draft's marks: a copy needs at least one.
+    pub fn apply(&self, draft: &mut DrmDraft) {
+        let colour = |c: [f64; 3], or: [f64; 3]| if c.iter().all(|v| v.is_finite()) { c.map(|v| v.clamp(0.0, 1.0)) } else { or };
+        draft.color = colour(self.color, draft.color);
+        draft.diagonal_color = colour(self.diagonal_color, draft.diagonal_color);
+        draft.licence_title_color = colour(self.licence_title_color, draft.licence_title_color);
+        draft.licence_text_color = colour(self.licence_text_color, draft.licence_text_color);
+        if self.in_header || self.in_footer || self.diagonal {
+            (draft.in_header, draft.in_footer, draft.diagonal) = (self.in_header, self.in_footer, self.diagonal);
+        }
+        draft.allow_printing = self.allow_printing;
+    }
+}
 
 /// The password of a licensed copy waiting to be saved: written beside the file each time the
 /// document is saved.
@@ -262,7 +315,7 @@ impl DrmDraft {
             text: doc_tl("Licence").to_string(),
             bold: true,
             size: 16.0,
-            color: self.color,
+            color: self.licence_title_color,
             ..Default::default()
         };
         edits.push(Edit::AddText { page: n, text: title });
@@ -272,7 +325,7 @@ impl DrmDraft {
             rect: [m, m + 12.0, w - m, h - m - 56.0],
             text: self.licence().join("\n\n"),
             size: 10.5,
-            color: [0.15, 0.15, 0.15],
+            color: self.licence_text_color,
             ..Default::default()
         };
         while body.size > 5.0 {
@@ -287,7 +340,7 @@ impl DrmDraft {
         let mark = Watermark {
             text: self.name.trim().to_owned(),
             font_size: 30.0,
-            color: self.color,
+            color: self.diagonal_color,
             opacity: 0.07,
             rotation: 45.0,
             ..Watermark::default()
@@ -354,6 +407,10 @@ impl PdfCraftApp {
         let (y, m, d) = self.session.today();
         let title = self.session.get(id).and_then(|doc| doc.info_value("Title")).unwrap_or_default();
         self.drm_draft = DrmDraft { date: format!("{d:02}/{m:02}/{y}"), title, password: random_password(), ..DrmDraft::default() };
+        // The look of the last copy made: colours, marks and printing.
+        if let Some(style) = &self.drm_style {
+            style.apply(&mut self.drm_draft);
+        }
         self.dialog = Some(crate::Dialog::DrmSocial);
     }
 
@@ -370,6 +427,8 @@ impl PdfCraftApp {
         if !self.apply_edit(edit) {
             return;
         }
+        // This copy's look is the next one's.
+        self.drm_style = Some(DrmStyle::of(&self.drm_draft));
         self.drm_password = Some(PendingPassword { doc: id, password });
         self.save_view(index, crate::editing::SaveTarget::As);
     }
@@ -473,12 +532,32 @@ pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool
         ui.label("");
         ui.add(widgets::checkbox(&mut d.allow_printing, tl!("Allow printing")));
         ui.end_row();
-        let l = ui.label(egui::RichText::new(tl!("Colour")).color(t.text_muted));
-        ui.horizontal(|ui| {
-            crate::marks_ui::color_button(ui, &mut d.color).labelled_by(l.id);
-            if d.color != DEFAULT_COLOR && ui.button(tl!("Red")).clicked() {
-                d.color = DEFAULT_COLOR;
+        ui.label(egui::RichText::new(tl!("Colours")).color(t.text_muted));
+        ui.horizontal_wrapped(|ui| {
+            for (label, colour) in [
+                ("Header and footer line", &mut d.color),
+                ("Name across the page", &mut d.diagonal_color),
+                ("Licence title", &mut d.licence_title_color),
+                ("Licence text", &mut d.licence_text_color),
+            ] {
+                let l = ui.label(tl!(label));
+                crate::marks_ui::color_button(ui, colour).labelled_by(l.id);
+                ui.add_space(8.0);
             }
+        });
+        ui.end_row();
+        ui.label("");
+        ui.horizontal(|ui| {
+            let defaults = DrmDraft::default();
+            let changed = (d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color)
+                != (defaults.color, defaults.diagonal_color, defaults.licence_title_color, defaults.licence_text_color);
+            if changed && ui.button(tl!("Original colours")).clicked() {
+                (d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color) =
+                    (defaults.color, defaults.diagonal_color, defaults.licence_title_color, defaults.licence_text_color);
+            }
+            ui.label(
+                egui::RichText::new(tl!("The colours, marks and printing choice of a copy are kept for the next ones.")).small().color(t.text_faint),
+            );
         });
         ui.end_row();
     });

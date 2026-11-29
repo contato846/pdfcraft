@@ -153,6 +153,10 @@ impl PdfCraftApp {
                     "custom" => Some(Dialog::Properties(PropsTab::Custom)),
                     "advanced" => Some(Dialog::Properties(PropsTab::Advanced)),
                     "space-audit" => Some(Dialog::Properties(PropsTab::SpaceAudit)),
+                    "drm-social" => {
+                        self.open_drm_social();
+                        return if self.dialog == Some(Dialog::DrmSocial) { Ok(()) } else { Err("DRM Social needs an open document".into()) };
+                    }
                     "shortcuts" => Some(Dialog::Shortcuts),
                     "split" => Some(Dialog::Split),
                     "protect" => Some(Dialog::Protect),

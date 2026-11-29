@@ -869,6 +869,8 @@ pub struct PdfCraftApp {
     pub finish_draft: house::FinishDraft,
     pub proof_draft: house::ProofDraft,
     pub drm_draft: drm_social::DrmDraft,
+    /// The look of the last licensed copy made, which the next one starts with.
+    pub drm_style: Option<drm_social::DrmStyle>,
     pub toc_draft: toc_ui::TocDraft,
     /// The password of the licensed copy made by DRM Social, written beside it on each save.
     pub drm_password: Option<drm_social::PendingPassword>,

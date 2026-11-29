@@ -10032,6 +10032,57 @@ fn initial_every_page_says_why_a_one_page_document_has_nothing_to_initial() {
     assert_eq!(h.state().session.get(id).unwrap().info.annotations.len(), 1, "the page is initialled");
 }
 
+/// DRM Social: each mark and each part of the licence page takes its own colour, and the look
+/// of a copy (colours, marks, printing) is what the next one starts with, across a restart.
+#[test]
+fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
+    use pdfcraft_engine::Edit;
+    use pdfcraft_ui_egui::drm_social::{DEFAULT_COLOR, DEFAULT_TEXT_COLOR, DrmStyle};
+    let mut h = harness(2, |_| {});
+    let id = h.state().views[0].id;
+    assert!(h.state_mut().execute("house.drm_social"));
+    h.run_steps(3);
+    let (line, across, title, text) = ([0.0, 0.2, 0.6], [0.5, 0.5, 0.5], [0.1, 0.4, 0.1], [0.0, 0.0, 0.3]);
+    {
+        let d = &mut h.state_mut().drm_draft;
+        assert_eq!(
+            (d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color),
+            (DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_TEXT_COLOR)
+        );
+        d.name = "Ana Souza".into();
+        (d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color) = (line, across, title, text);
+        (d.in_header, d.allow_printing) = (true, false);
+    }
+    let edit = {
+        let app = h.state();
+        app.drm_draft.edit(&app.session.get(id).unwrap().info, "password").expect("a copy to make")
+    };
+    let Edit::Batch { edits, .. } = edit else { panic!("one step") };
+    let texts: Vec<[f64; 3]> = edits.iter().filter_map(|e| if let Edit::AddText { text, .. } = e { Some(text.color) } else { None }).collect();
+    assert_eq!(texts, [title, text], "the licence page: its title, then its text");
+    let marks: Vec<[f64; 3]> =
+        edits.iter().filter_map(|e| if let Edit::AddWatermark { settings, .. } = e { Some(settings.color) } else { None }).collect();
+    assert_eq!(marks, [across], "the name across the page");
+    let lines: Vec<[f64; 3]> =
+        edits.iter().filter_map(|e| if let Edit::AddHeaderFooter { settings, .. } = e { Some(settings.color) } else { None }).collect();
+    assert_eq!(lines, [line], "the header and footer line");
+    // What a copy made with it leaves for the next one, here and after a restart.
+    let style = DrmStyle::of(&h.state().drm_draft);
+    h.state_mut().drm_style = Some(style.clone());
+    h.state_mut().dialog = None;
+    h.run_steps(2);
+    let saved = h.state().persist();
+    let mut again = PdfCraftApp::new();
+    again.restore(&saved);
+    assert_eq!(again.drm_style, Some(style));
+    assert!(h.state_mut().execute("house.drm_social"));
+    h.run_steps(3);
+    let d = &h.state().drm_draft;
+    assert_eq!((d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color), (line, across, title, text));
+    assert!(d.in_header && !d.allow_printing, "the marks and the printing choice too");
+    assert!(d.name.is_empty(), "never the licensee");
+}
+
 /// View ▸ Read aloud is a command (menu and House tools). Where the system has no voices this
 /// build can use (anything but Windows), it says so and reads nothing.
 #[test]
