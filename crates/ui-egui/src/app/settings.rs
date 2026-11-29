@@ -220,6 +220,18 @@ impl Session {
     pub const KEY: &'static str = "session";
 }
 
+/// What this build's own tools keep: one JSON text, which `house_state` writes and reads.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct House {
+    pub settings: Option<String>,
+}
+
+impl House {
+    /// The table's name in `config.toml`.
+    pub const KEY: &'static str = "house";
+}
+
 /// Everything PdfCraft keeps for the user.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -234,6 +246,7 @@ pub struct PdfCraftSettings {
     pub recent: Recent,
     pub hotbar: Hotbar,
     pub session: Session,
+    pub house: House,
 }
 
 impl Settings for PdfCraftSettings {
@@ -672,7 +685,9 @@ pub fn import_json(text: &str) -> (PdfCraftSettings, Vec<SectionError>) {
 
     let session = Session { last_session: root.get("last_session").and_then(session_text) };
 
-    (PdfCraftSettings { layout, print, behavior, view, comment, signature, dock, recent, hotbar, session }, errors)
+    // This build's own keys sat at the top level of the last release's settings.
+    let house = House { settings: crate::house_state::legacy_settings(&root) };
+    (PdfCraftSettings { layout, print, behavior, view, comment, signature, dock, recent, hotbar, session, house }, errors)
 }
 
 /// A saved session as the JSON text of the current [`craft::platform::session::Session`]. The last

@@ -6,7 +6,7 @@ use craft::behavior::{DisplayOrder, IconId, ItemSource, SelectionChange};
 use craft::keymap::CommandRef;
 use craft::menu::Target;
 use craft::ui::bars::{Bar, BarKind};
-use craft::ui::buttons::{CommandSearch, IconButton};
+use craft::ui::buttons::{Button, IconButton};
 use craft::ui::contract::{Bind, CollectionEvent, Props as _, Show as _, ShowCollection as _, ShowContainer as _};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::HelpEntry;
@@ -58,26 +58,30 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         let document_buttons = ui.available_width() >= 200.0;
         // The document may hide the tools (`crate::viewer_prefs`): the mode strip, the buttons and the search.
         let shown = MODES.iter().position(|(mode, _)| *mode == app.mode);
+        let bar_items = app.house.bar_items.clone();
         Bar::new(tl!("Modes"), BarKind::Tool)
             .trailing(|ui, _| {
                 if hidden.toolbar {
                     return;
                 }
-                if compact_search {
-                    IconButton::command(IconId::new("search"), "view.palette").label(tl!("Find tools and commands")).show(ui);
-                } else {
-                    CommandSearch::new("view.palette", tl!("Find tools and commands")).show(ui);
-                }
-                // Production puts the search first and the document buttons at the right edge.
-                if document_buttons {
-                    IconButton::command(IconId::new("info"), "file.properties").show(ui);
-                    IconButton::command(IconId::new("save"), "file.save").show(ui);
-                    IconButton::command(IconId::new("printer"), "print.dialog").show(ui);
+                // This build keeps the document buttons and the search on the title bar, so the bar's room goes
+                // to the workspaces and the items chosen for it: Edit metadata, Use a certificate, tool groups.
+                let _ = (compact_search, document_buttons);
+                for item in bar_items.iter().filter(|i| i.as_str() != "house") {
+                    if let Some((label, command)) = crate::chrome::bar_item_target(item) {
+                        Button::command(command).label(tl!(label)).variant(craft::theme::Variant::GHOST).show(ui);
+                    }
                 }
             })
             .show(ui, |ui, _| {
                 if hidden.toolbar {
                     return;
+                }
+                // This build's own tools first, as a house: the word took room from the workspaces.
+                if bar_items.iter().any(|i| i == "house")
+                    && let Some((label, command)) = crate::chrome::bar_item_target("house")
+                {
+                    IconButton::command(IconId::new(crate::chrome::HOME_ICON), command).label(tl!(label)).show(ui);
                 }
                 // The bar lays its parts out along an unbounded row, so the strip takes its natural length (16.3).
                 let strip = TabStrip::new(tl!("Modes")).kind(TabKind::Text).natural_height(true);

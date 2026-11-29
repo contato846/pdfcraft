@@ -254,7 +254,8 @@ impl PdfCraftApp {
         let hotbar = settings::Hotbar { tools: Some(self.hotbar.tools.clone()) };
         // Kept only while the preference is on.
         let session = settings::Session { last_session: self.reopen_last_session.then(|| json_text(&self.session_to_save())).flatten() };
-        PdfCraftSettings { layout, print, behavior, view, comment, signature, dock, recent, hotbar, session }
+        let house = settings::House { settings: Some(crate::house_state::settings_text(self)) };
+        PdfCraftSettings { layout, print, behavior, view, comment, signature, dock, recent, hotbar, session, house }
     }
 
     /// Hands the app the settings store it saves the preferences to from now on (the launch opens it).
@@ -275,6 +276,9 @@ impl PdfCraftApp {
         self.apply_comment(&s.comment);
         self.apply_signature(&s.signature);
         self.apply_session(&s.session);
+        if let Some(text) = &s.house.settings {
+            crate::house_state::apply_settings_text(self, text);
+        }
     }
 
     fn apply_hotbar(&mut self, s: &settings::Hotbar) {

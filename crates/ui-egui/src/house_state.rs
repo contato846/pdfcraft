@@ -196,3 +196,62 @@ fn finish(app: &mut PdfCraftApp, ctx: &egui::Context, dialog: HouseDialog) {
         }
     }
 }
+
+/// The keys of this build's settings.
+const KEYS: [&str; 8] = ["trust_builtin_roots", "lock_signed", "bar_items", "assistant", "drm_style", "sign_default", "rulers", "read_aloud"];
+
+/// This build's settings as JSON text, for the settings store.
+pub(crate) fn settings_text(app: &PdfCraftApp) -> String {
+    let h = &app.house;
+    serde_json::json!({
+        "trust_builtin_roots": app.session.builtin_roots(),
+        "lock_signed": app.session.lock_signed(),
+        "bar_items": h.bar_items,
+        "assistant": h.assistant.settings.to_json(),
+        "drm_style": serde_json::to_value(&h.drm_style).unwrap_or(serde_json::Value::Null),
+        "sign_default": serde_json::to_value(&h.sign_default).unwrap_or(serde_json::Value::Null),
+        "rulers": { "on": h.rulers.on, "help_seen": h.rulers.help_seen },
+        "read_aloud": { "voice": h.read_prefs.voice, "rate": h.read_prefs.rate },
+    })
+    .to_string()
+}
+
+/// Applies settings [`settings_text`] wrote. A key that is absent or does not read keeps what the
+/// app has.
+pub(crate) fn apply_settings_text(app: &mut PdfCraftApp, text: &str) {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(text) else { return };
+    if let Some(on) = v["lock_signed"].as_bool() {
+        app.session.set_lock_signed(on);
+    }
+    if let Some(on) = v["trust_builtin_roots"].as_bool() {
+        app.session.set_builtin_roots(on);
+    }
+    if let Some(items) = v["bar_items"].as_array() {
+        app.house.bar_items = items.iter().filter_map(|i| i.as_str()).filter(|i| crate::chrome::bar_item_known(i)).map(str::to_owned).collect();
+    }
+    if v.get("assistant").is_some_and(|a| !a.is_null()) {
+        app.house.assistant.settings = assistant::AssistantSettings::from_json(&v["assistant"]);
+    }
+    // Settings from before these existed, or values that no longer read: none.
+    app.house.sign_default = serde_json::from_value(v["sign_default"].clone()).ok().flatten();
+    app.house.drm_style = serde_json::from_value(v["drm_style"].clone()).ok().flatten();
+    if let Some(on) = v["rulers"]["on"].as_bool() {
+        app.house.rulers.on = on;
+    }
+    if let Some(seen) = v["rulers"]["help_seen"].as_bool() {
+        app.house.rulers.help_seen = seen;
+    }
+    if let Some(voice) = v["read_aloud"]["voice"].as_str() {
+        app.house.read_prefs.voice = Some(voice.to_owned());
+    }
+    if let Some(rate) = v["read_aloud"]["rate"].as_f64().filter(|r| r.is_finite()) {
+        app.house.read_prefs.rate = rate.clamp(0.5, 3.0);
+    }
+}
+
+/// This build's settings out of the last release's settings object, where its keys sat at the
+/// top level; `None` when it has none of them.
+pub(crate) fn legacy_settings(root: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
+    let kept: serde_json::Map<String, serde_json::Value> = KEYS.iter().filter_map(|k| root.get(*k).map(|v| ((*k).to_owned(), v.clone()))).collect();
+    (!kept.is_empty()).then(|| serde_json::Value::Object(kept).to_string())
+}

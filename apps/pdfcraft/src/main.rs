@@ -38,15 +38,18 @@ use std::rc::Rc;
 
 use pdfcraft_ui_egui::PdfCraftApp;
 
+mod ai;
 #[cfg(target_os = "macos")]
 mod apple_events;
 mod compositor_gpu;
 mod reopen;
 mod single_instance;
 mod startup;
+mod updates;
 #[cfg(test)]
 #[path = "windows_manifest.rs"]
 mod windows_manifest;
+mod zipread;
 
 /// Freedesktop app id: the `.desktop` file name and the hicolor icon name.
 const APP_ID: &str = "ai.storyteller.pdfcraft";
@@ -524,6 +527,10 @@ fn app_creator<'a>(
         app.units = pdfcraft_ui_egui::units::Unit::system();
         // The system's reopen-windows choice (macOS) starts the preference; a saved choice replaces it.
         app.reopen_last_session = reopen::system_default();
+        // This build's mode bar (house tools first); a saved choice replaces it.
+        app.use_default_bar_items();
+        // A signed document is locked against everything but more signatures; a saved choice replaces it.
+        app.session.set_lock_signed(true);
         let settings = pdfcraft_ui_egui::settings::open();
         app.apply_settings(settings.get());
         app.attach_settings(settings);
@@ -531,7 +538,15 @@ fn app_creator<'a>(
         if let Some(window) = cc.winit_window() {
             set_taskbar_icon(window);
         }
-        app.set_startup_update_check(true);
+        // This fork updates itself from its own releases: the original's check at start stays off, so it never
+        // offers a build of the original in this one's place.
+        app.house.update_source = Some(std::sync::Arc::new(updates::latest_release));
+        // The portable build updates itself (only when it knows which commit it was built from).
+        app.house.build_sha = option_env!("PDFCRAFT_BUILD_SHA");
+        app.house.update_installer = Some(std::sync::Arc::new(updates::install));
+        app.house.update_apply = Some(std::sync::Arc::new(updates::apply));
+        updates::remove_old_program();
+        app.house.ai_transport = Some(std::sync::Arc::new(ai::call));
         app.printer_source = Some(pdfcraft_ui_egui::system_printers());
         app.two_sided_source = Some(pdfcraft_ui_egui::system_two_sided());
         app.os_key_store_ids = cfg!(any(target_os = "macos", target_os = "windows"));

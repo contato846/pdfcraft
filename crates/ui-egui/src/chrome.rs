@@ -97,8 +97,15 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     };
     // The button names the choice it shows; a click steps to the next one.
     let theme_label = format!("{}: {theme_label}", tl!("Display theme"));
+    let tools_shown = !app.hidden_interface().toolbar;
     let out = TitleBar::new()
         .trailing(|ui, _| {
+            // This build: the command search and Get updates are here, one click from anywhere. A document
+            // that hides the toolbar (or F8) hides them with it.
+            if tools_shown {
+                IconButton::command(IconId::new("search"), "view.palette").label(tl!("Find tools and commands")).show(ui);
+                Button::command("help.check_updates").label(tl!("Get updates")).tooltip(tl!("Check for updates")).show(ui);
+            }
             Button::command("help.discord").label("Discord").icon(IconId::new("messages-square")).tooltip(tl!("Join the ArtCraft Discord")).show(ui);
             IconButton::command(IconId::new("circle-help"), "help.shortcuts").show(ui);
             let theme_button = IconButton::command(IconId::new(theme_icon), ThemeChoice::NextMode.command()).label(theme_label.clone()).show(ui);
@@ -114,6 +121,12 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             if IconButton::new(IconId::new(HOME_ICON)).label(tl!("Home")).selected(home).show(ui).clicked() {
                 app.active = None;
                 app.combine_tab.focused = false;
+            }
+            // This build: Save, Document properties and Print right after Home, in reach from any workspace.
+            if tools_shown {
+                IconButton::command(IconId::new("save"), "file.save").show(ui);
+                IconButton::command(IconId::new("info"), "file.properties").show(ui);
+                IconButton::command(IconId::new("printer"), "print.dialog").show(ui);
             }
             doc_tabs::strip(app, ui, Place::Main);
         })
@@ -142,5 +155,37 @@ mod page_position_tests {
         assert_eq!(page_position(2, 180, ""), "180");
         assert_eq!(page_position(0, 0, "i"), "0");
         assert_eq!(page_position(usize::MAX, 3, "x"), "3");
+    }
+}
+
+/// Mode bar items besides the workspaces: this build's tools, Edit metadata and Use a certificate.
+const BAR_EXTRAS: [(&str, &str); 3] = [("house", "House tools"), ("metadata", "Edit metadata"), ("certificate", "Use a certificate")];
+
+impl PdfCraftApp {
+    /// The desktop app's mode bar before anyone changes it: house tools, Edit metadata and Use a
+    /// certificate. Saved settings, read afterwards, replace it.
+    pub fn use_default_bar_items(&mut self) {
+        self.house.bar_items = BAR_EXTRAS.iter().map(|(id, _)| (*id).to_owned()).collect();
+    }
+}
+
+/// Whether a saved mode bar item still exists (a tool group can be renamed or removed).
+pub(crate) fn bar_item_known(item: &str) -> bool {
+    BAR_EXTRAS.iter().any(|(id, _)| *id == item)
+        || item.strip_prefix("tool:").is_some_and(|g| pdfcraft_engine::catalog::TOOL_GROUPS.iter().any(|t| t.id == g))
+}
+
+/// The label of a mode bar item and the command that opens what it names.
+pub(crate) fn bar_item_target(item: &str) -> Option<(&'static str, CommandRef)> {
+    let group = |id: &str| CommandRef::with_params("tool.group", serde_json::json!({ "group": id }));
+    match item {
+        "house" => Some(("House tools", group("house"))),
+        "certificate" => Some(("Use a certificate", group("certificate"))),
+        "metadata" => Some(("Edit metadata", CommandRef::new("file.properties"))),
+        other => {
+            let id = other.strip_prefix("tool:")?;
+            let found = pdfcraft_engine::catalog::TOOL_GROUPS.iter().find(|t| t.id == id)?;
+            Some((found.label, group(found.id)))
+        }
     }
 }
