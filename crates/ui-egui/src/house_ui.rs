@@ -179,3 +179,50 @@ pub fn radio_value<T: Copy + PartialEq + std::fmt::Debug + Send + Sync + 'static
 pub fn text_line(value: &mut String) -> egui::TextEdit<'_> {
     egui::TextEdit::singleline(value)
 }
+
+/// The frame of this build's own windows and pop-ups, in the theme's colours: the windows are
+/// drawn directly, so they do not take the look of the interface on their own.
+pub fn window_frame(ctx: &egui::Context) -> egui::Frame {
+    let t = Tokens::get(ctx);
+    egui::Frame::new()
+        .fill(t.card)
+        .stroke(egui::Stroke::new(1.0, t.border))
+        .corner_radius(egui::CornerRadius::same(10))
+        .inner_margin(egui::Margin::same(14))
+        .shadow(egui::Shadow { offset: [0, 6], blur: 18, spread: 0, color: Color32::from_black_alpha(60) })
+}
+
+/// Give `ui` the theme's colours for what is drawn in it directly (labels, text boxes, links):
+/// called first thing inside each of this build's own windows.
+pub fn dress(ui: &mut egui::Ui) {
+    let t = Tokens::of(ui);
+    let [r, g, b, _] = t.card.to_array();
+    let dark = u32::from(r) * 3 + u32::from(g) * 6 + u32::from(b) < 1280;
+    let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
+    v.override_text_color = Some(t.text);
+    v.panel_fill = t.card;
+    v.window_fill = t.card;
+    v.extreme_bg_color = t.field;
+    v.hyperlink_color = t.accent;
+    v.selection.bg_fill = t.accent_soft;
+    v.selection.stroke = egui::Stroke::new(1.0, t.accent);
+    // Text boxes show their edge at rest too, so an empty one is seen on a surface of its own colour.
+    v.widgets.inactive.bg_stroke = egui::Stroke::new(1.0, t.border);
+    v.widgets.hovered.bg_stroke = egui::Stroke::new(1.0, t.text_muted);
+    *ui.visuals_mut() = v;
+}
+
+/// The heading of one of this build's floating windows: its title and a Close button. Returns
+/// whether Close was clicked. Also dresses `ui` in the theme's colours.
+pub fn window_header(ui: &mut egui::Ui, title: &str) -> bool {
+    dress(ui);
+    let mut close = false;
+    ui.horizontal(|ui| {
+        ui.label(egui::RichText::new(title).font(semibold(15.0)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            close = icon_button(ui, "close", false, tl!("Close")).clicked();
+        });
+    });
+    ui.add_space(6.0);
+    close
+}

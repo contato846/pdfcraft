@@ -202,38 +202,42 @@ pub(crate) fn bar(ctx: &egui::Context, app: &mut PdfCraftApp) {
         .order(egui::Order::Foreground)
         .anchor(egui::Align2::CENTER_BOTTOM, egui::vec2(0.0, -24.0))
         .show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::symmetric(12, 8)).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Reading page {n}"), &[("n", &(page + 1).to_string())])).color(t.text));
-                    ui.add_space(8.0);
-                    let label = if state == SpeechState::Paused { tl!("Resume") } else { tl!("Pause") };
-                    if widgets::pill_button(ui, label, true).clicked() {
-                        pause = true;
-                    }
-                    if widgets::pill_button(ui, tl!("Stop"), false).clicked() {
-                        stop = true;
-                    }
-                    ui.add_space(8.0);
-                    let current = app
-                        .house
-                        .read_prefs
-                        .voice
-                        .as_deref()
-                        .and_then(|id| voices.iter().find(|v| v.id == id))
-                        .map_or_else(|| tl!("Default voice").to_string(), |v| v.name.clone());
-                    ui.menu_button(current, |ui| {
-                        for v in &voices {
-                            let chosen = app.house.read_prefs.voice.as_deref() == Some(v.id.as_str());
-                            if ui.selectable_label(chosen, format!("{} ({})", v.name, v.language)).clicked() {
-                                app.house.read_prefs.voice = Some(v.id.clone());
-                                ui.close();
-                            }
+            crate::house_ui::window_frame(ctx).corner_radius(egui::CornerRadius::same(8)).inner_margin(egui::Margin::symmetric(12, 8)).show(
+                ui,
+                |ui| {
+                    crate::house_ui::dress(ui);
+                    ui.horizontal(|ui| {
+                        ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Reading page {n}"), &[("n", &(page + 1).to_string())])).color(t.text));
+                        ui.add_space(8.0);
+                        let label = if state == SpeechState::Paused { tl!("Resume") } else { tl!("Pause") };
+                        if widgets::pill_button(ui, label, true).clicked() {
+                            pause = true;
                         }
+                        if widgets::pill_button(ui, tl!("Stop"), false).clicked() {
+                            stop = true;
+                        }
+                        ui.add_space(8.0);
+                        let current = app
+                            .house
+                            .read_prefs
+                            .voice
+                            .as_deref()
+                            .and_then(|id| voices.iter().find(|v| v.id == id))
+                            .map_or_else(|| tl!("Default voice").to_string(), |v| v.name.clone());
+                        ui.menu_button(current, |ui| {
+                            for v in &voices {
+                                let chosen = app.house.read_prefs.voice.as_deref() == Some(v.id.as_str());
+                                if ui.selectable_label(chosen, format!("{} ({})", v.name, v.language)).clicked() {
+                                    app.house.read_prefs.voice = Some(v.id.clone());
+                                    ui.close();
+                                }
+                            }
+                        });
+                        ui.label(tl!("Speed"));
+                        ui.add(egui::Slider::new(&mut app.house.read_prefs.rate, pdfcraft_platform::speech::RATES).step_by(0.1).suffix("×"));
                     });
-                    ui.label(tl!("Speed"));
-                    ui.add(egui::Slider::new(&mut app.house.read_prefs.rate, pdfcraft_platform::speech::RATES).step_by(0.1).suffix("×"));
-                });
-            });
+                },
+            );
         });
     if pause {
         app.pause_read_aloud();

@@ -142,7 +142,7 @@ pub(crate) fn toc_body(ui: &mut egui::Ui, d: &mut TocDraft, t: &Tokens, pages: &
         ui.horizontal(|ui| {
             let a = ui.add(widgets::text_line(&mut d.from).desired_width(60.0).background_color(t.field).id_salt(("toc", "from"))).labelled_by(l.id);
             ui.label(tl!("to"));
-            let b = ui.add(widgets::text_line(&mut d.to).desired_width(60.0).background_color(t.field).id_salt(("toc", "to")));
+            let b = ui.add(widgets::text_line(&mut d.to).desired_width(60.0).background_color(t.field).id_salt(("toc", "to"))).labelled_by(l.id);
             if a.lost_focus() || b.lost_focus() {
                 action = Some(TocAction::Rescan);
             }

@@ -587,8 +587,12 @@ pub(crate) fn help_window(app: &mut PdfCraftApp, ctx: &egui::Context) {
     }
     let mut open = true;
     let mut close = false;
-    egui::Window::new(tl!("How to use the rulers")).open(&mut open).collapsible(false).resizable(false).default_width(430.0).show(ctx, |ui| {
+    let frame = crate::house_ui::window_frame(ctx);
+    egui::Window::new(tl!("How to use the rulers")).title_bar(false).frame(frame).resizable(false).default_width(430.0).show(ctx, |ui| {
         ui.set_max_width(430.0);
+        if crate::house_ui::window_header(ui, tl!("How to use the rulers")) {
+            open = false;
+        }
         let steps: [(&str, &str); 6] = [
             (tl!("Reading a position"), tl!("Move the pointer over a page: the X and Y at the top left of the pages say how far it is from the zero, in centimetres. The numbers on the rulers are centimetres; the small ticks are millimetres.")),
             (tl!("The zero"), tl!("It starts at the top-left corner of each page. To measure from somewhere else, drag the cross in the corner where the rulers meet onto the page and let go at the new zero. Double-click that cross to put the zero back.")),

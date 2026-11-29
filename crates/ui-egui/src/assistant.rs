@@ -816,9 +816,23 @@ pub(crate) fn window(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let has_transport = app.house.ai_transport.is_some();
     let mut open = true;
     let mut action = None;
-    egui::Window::new(tl!("Assistant")).open(&mut open).default_size([380.0, 520.0]).min_width(300.0).resizable(true).show(&ctx, |ui| {
-        action = panel(ui, &t, &mut app.house.assistant, has_transport);
-    });
+    let frame = crate::house_ui::window_frame(&ctx);
+    // Beside the pages' right edge to begin with, clear of the floating toolbar on the left.
+    let screen = ctx.content_rect();
+    let start = egui::pos2((screen.right() - 470.0).max(screen.left()), screen.top() + 120.0);
+    egui::Window::new(tl!("Assistant"))
+        .title_bar(false)
+        .frame(frame)
+        .default_pos(start)
+        .default_size([380.0, 520.0])
+        .min_width(300.0)
+        .resizable(true)
+        .show(&ctx, |ui| {
+            if crate::house_ui::window_header(ui, tl!("Assistant")) {
+                open = false;
+            }
+            action = panel(ui, &t, &mut app.house.assistant, has_transport);
+        });
     if !open {
         app.house.assistant.open = false;
     }
@@ -889,22 +903,24 @@ fn panel_body(ui: &mut egui::Ui, t: &Tokens, skin: &Skin, a: &mut Assistant, has
         egui::Frame::new().fill(t.hover).corner_radius(egui::CornerRadius::same(6)).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             if p.needs_key() {
-                ui.label(egui::RichText::new(tl!("API key")).small().color(t.text_muted));
+                let l = ui.label(egui::RichText::new(tl!("API key")).small().color(t.text_muted));
                 ui.add(
                     widgets::text_line(&mut s.keys[p.index()])
                         .password(true)
                         .desired_width(f32::INFINITY)
                         .background_color(t.field)
                         .id_salt(("ai-key", p.index())),
-                );
+                )
+                .labelled_by(l.id);
                 ui.hyperlink_to(egui::RichText::new(tl!("Get a key")).small(), p.key_page());
                 widgets::checkbox(ui, &mut s.remember_keys, tl!("Remember the keys on this computer"));
             } else {
-                ui.label(egui::RichText::new(tl!("Ollama address")).small().color(t.text_muted));
-                ui.add(widgets::text_line(&mut s.ollama_url).desired_width(f32::INFINITY).background_color(t.field).id_salt("ai-ollama"));
+                let l = ui.label(egui::RichText::new(tl!("Ollama address")).small().color(t.text_muted));
+                ui.add(widgets::text_line(&mut s.ollama_url).desired_width(f32::INFINITY).background_color(t.field).id_salt("ai-ollama"))
+                    .labelled_by(l.id);
             }
             ui.add_space(4.0);
-            ui.label(egui::RichText::new(tl!("Model")).small().color(t.text_muted));
+            let model_label = ui.label(egui::RichText::new(tl!("Model")).small().color(t.text_muted)).id;
             ui.horizontal(|ui| {
                 let list = &a.models[p.index()];
                 let model = &mut s.models[p.index()];
@@ -914,7 +930,8 @@ fn panel_body(ui: &mut egui::Ui, t: &Tokens, skin: &Skin, a: &mut Assistant, has
                             .desired_width(ui.available_width() - 34.0)
                             .background_color(t.field)
                             .id_salt(("ai-model", p.index())),
-                    );
+                    )
+                    .labelled_by(model_label);
                 } else {
                     ui.menu_button(model.clone(), |ui| {
                         for m in list {

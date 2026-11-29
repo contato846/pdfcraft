@@ -265,7 +265,8 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let mut install: Option<String> = None;
     let mut restart = false;
     let installable = app.house.updates.installable(app.house.build_sha).cloned();
-    let modal = egui::Modal::new(egui::Id::unique("house-updates")).show(ctx, |ui| {
+    let modal = egui::Modal::new(egui::Id::unique("house-updates")).frame(crate::house_ui::window_frame(ctx)).show(ctx, |ui| {
+        crate::house_ui::dress(ui);
         ui.set_width(440.0);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(tl!("Check for updates")).font(theme::semibold(16.0)));

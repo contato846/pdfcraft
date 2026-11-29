@@ -124,39 +124,42 @@ pub(crate) fn windows(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let t = Tokens::get(&ctx);
     let mut confirmed = false;
     let mut closed = false;
-    let shown = egui::Modal::new(egui::Id::unique(("house-dialog", dialog as u8))).show(&ctx, |ui| match dialog {
-        HouseDialog::SplitSpreads => {
-            let (ok, cancel) = spreads_ui::body(ui, app, &t);
-            (confirmed, closed) = (ok, ok || cancel);
-        }
-        HouseDialog::InitialEveryPage => {
-            let (ok, cancel) = house::initials_body(ui, app, &t);
-            (confirmed, closed) = (ok, ok || cancel);
-        }
-        HouseDialog::TocLinks => {
-            let labels: Vec<String> = app
-                .active_ids()
-                .and_then(|(_, id)| app.session.get(id))
-                .map(|d| d.info.pages.iter().map(|p| p.label.clone()).collect())
-                .unwrap_or_default();
-            match toc_ui::toc_body(ui, &mut app.house.toc_draft, &t, &labels) {
-                Some(toc_ui::TocAction::Rescan) => app.scan_toc(),
-                Some(toc_ui::TocAction::Apply) => (confirmed, closed) = (true, true),
-                Some(toc_ui::TocAction::Cancel) => closed = true,
-                None => {}
+    let shown = egui::Modal::new(egui::Id::unique(("house-dialog", dialog as u8))).frame(crate::house_ui::window_frame(&ctx)).show(&ctx, |ui| {
+        crate::house_ui::dress(ui);
+        match dialog {
+            HouseDialog::SplitSpreads => {
+                let (ok, cancel) = spreads_ui::body(ui, app, &t);
+                (confirmed, closed) = (ok, ok || cancel);
             }
-        }
-        HouseDialog::DrmSocial => {
-            let (ok, cancel) = drm_social::drm_body(ui, &mut app.house.drm_draft, &t);
-            (confirmed, closed) = (ok, ok || cancel);
-        }
-        HouseDialog::AuthorProof => {
-            let (ok, cancel) = house::proof_body(ui, &mut app.house.proof_draft, &t);
-            (confirmed, closed) = (ok, ok || cancel);
-        }
-        HouseDialog::FinishPublisher => {
-            let (ok, cancel) = house::finish_body(ui, &mut app.house.finish_draft, &t);
-            (confirmed, closed) = (ok, ok || cancel);
+            HouseDialog::InitialEveryPage => {
+                let (ok, cancel) = house::initials_body(ui, app, &t);
+                (confirmed, closed) = (ok, ok || cancel);
+            }
+            HouseDialog::TocLinks => {
+                let labels: Vec<String> = app
+                    .active_ids()
+                    .and_then(|(_, id)| app.session.get(id))
+                    .map(|d| d.info.pages.iter().map(|p| p.label.clone()).collect())
+                    .unwrap_or_default();
+                match toc_ui::toc_body(ui, &mut app.house.toc_draft, &t, &labels) {
+                    Some(toc_ui::TocAction::Rescan) => app.scan_toc(),
+                    Some(toc_ui::TocAction::Apply) => (confirmed, closed) = (true, true),
+                    Some(toc_ui::TocAction::Cancel) => closed = true,
+                    None => {}
+                }
+            }
+            HouseDialog::DrmSocial => {
+                let (ok, cancel) = drm_social::drm_body(ui, &mut app.house.drm_draft, &t);
+                (confirmed, closed) = (ok, ok || cancel);
+            }
+            HouseDialog::AuthorProof => {
+                let (ok, cancel) = house::proof_body(ui, &mut app.house.proof_draft, &t);
+                (confirmed, closed) = (ok, ok || cancel);
+            }
+            HouseDialog::FinishPublisher => {
+                let (ok, cancel) = house::finish_body(ui, &mut app.house.finish_draft, &t);
+                (confirmed, closed) = (ok, ok || cancel);
+            }
         }
     });
     // Escape or a click outside closes it, as Cancel does.
@@ -332,7 +335,8 @@ pub(crate) fn bar_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui, bar: egui::Rect
     let Some(at) = app.house.bar_menu else { return };
     let mut close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
     let shown = egui::Area::new(egui::Id::unique("house-bar-menu")).order(egui::Order::Foreground).fixed_pos(at).show(&ctx, |ui| {
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
+        crate::house_ui::window_frame(&ctx).show(ui, |ui| {
+            crate::house_ui::dress(ui);
             ui.set_min_width(240.0);
             ui.label(egui::RichText::new(tl!("Add tools and controls")).strong());
             ui.separator();
