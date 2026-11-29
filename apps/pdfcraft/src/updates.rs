@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use pdfcraft_ui_egui::updates::{RELEASES_PAGE, Release};
 
-/// The fork's releases, newest first. Not `releases/latest`: GitHub leaves pre-releases out of
+/// The fork's releases. Not `releases/latest`: GitHub leaves pre-releases out of
 /// that one, and every build of this fork was published as one, so it answered 404 and the
 /// check never found an update.
 const RELEASES: &str = "https://api.github.com/repos/contato846/pdfcraft/releases?per_page=20";
@@ -70,15 +70,20 @@ pub fn latest_release() -> Result<Release, String> {
     parse_list(&body)
 }
 
-/// The newest published build of this fork in a list of releases (newest first): drafts and
-/// other tags are skipped; a pre-release counts.
+/// The newest published build of this fork in a list of releases: drafts and other tags are
+/// skipped; a pre-release counts.
 fn parse_list(body: &str) -> Result<Release, String> {
     let v: serde_json::Value = serde_json::from_str(body).map_err(|e| format!("unreadable answer ({e})"))?;
     let newest = v
         .as_array()
         .ok_or("no release found")?
         .iter()
-        .find(|r| !r["draft"].as_bool().unwrap_or(false) && r["tag_name"].as_str().is_some_and(|t| t.starts_with(TAG_PREFIX)))
+        .filter(|r| !r["draft"].as_bool().unwrap_or(false) && r["tag_name"].as_str().is_some_and(|t| t.starts_with(TAG_PREFIX)))
+        // By the time each was published, not by its place in the list: GitHub does not keep releases of
+        // the same day in order, so the first one is not always the newest. The times are ISO 8601 in UTC,
+        // which compare as text; of two with the same time (or none), the earlier in the list wins.
+        .rev()
+        .max_by_key(|r| r["published_at"].as_str().unwrap_or_default())
         .ok_or("no release found")?;
     parse_value(newest)
 }
@@ -286,6 +291,25 @@ mod tests {
         assert!(parse_list("[]").is_err());
         assert!(parse_list(r#"{"message":"Not Found"}"#).is_err(), "what releases/latest answered");
         assert!(parse_list("<html>").is_err());
+    }
+
+    /// GitHub lists the releases of one day in no order: the newest is the one published last,
+    /// wherever it stands.
+    #[test]
+    fn the_newest_build_is_the_one_published_last_wherever_it_is_listed() {
+        let rel = |tag: &str, published: &str| {
+            format!(
+                r#"{{"tag_name":"{tag}","draft":false,"prerelease":false,"published_at":"{published}","html_url":"https://github.com/contato846/pdfcraft/releases/tag/{tag}"}}"#
+            )
+        };
+        let list = format!(
+            "[{},{},{},{}]",
+            rel("fontes-livres-1111111", "2026-11-29T00:43:45Z"),
+            rel("fontes-livres-2222222", "2026-11-29T03:20:19Z"),
+            rel("fontes-livres-3333333", "2026-11-29T10:15:18Z"),
+            rel("fontes-livres-4444444", "2026-11-29T03:05:17Z")
+        );
+        assert_eq!(parse_list(&list).unwrap().version, "fontes-livres-3333333");
     }
 
     #[test]
