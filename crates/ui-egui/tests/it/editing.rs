@@ -9990,6 +9990,48 @@ fn initial_every_page_initials_all_but_the_last_in_one_step() {
     assert_eq!(h.state().session.get(id).unwrap().info.annotations.len(), before, "one undo takes them all away");
 }
 
+/// Initials kept as a picture or drawn by hand go on every page too, as typed ones do.
+#[test]
+fn initial_every_page_takes_picture_and_drawn_initials() {
+    use pdfcraft_ui_egui::fill_sign::SavedSig;
+    let picture = {
+        let image = image::RgbaImage::from_fn(60, 30, |x, y| if (x + y) % 7 < 3 { image::Rgba([0, 0, 0, 255]) } else { image::Rgba([0, 0, 0, 0]) });
+        let mut png = std::io::Cursor::new(Vec::new());
+        image.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        SavedSig::Image(pdfcraft_engine::SignatureImage::from_bytes(png.get_ref()).unwrap())
+    };
+    let drawn = SavedSig::Drawn(vec![vec![[0.0, 0.0], [1.0, 0.4], [0.3, 1.0]]]);
+    for (name, initials) in [("picture", picture), ("drawn", drawn)] {
+        let mut h = harness(3, move |app| app.initials = Some(initials));
+        let id = h.state().views[0].id;
+        assert!(h.state_mut().execute("house.initials"));
+        h.run_steps(3);
+        h.get_by_label("Apply").click();
+        h.run_steps(4);
+        let doc = h.state().session.get(id).unwrap();
+        let mut pages: Vec<usize> = doc.info.annotations.iter().map(|a| a.page).collect();
+        pages.sort_unstable();
+        assert_eq!(pages, [0, 1], "{name} initials on every page but the last; said: {:?}", h.state().toast.as_ref().map(|t| t.0.clone()));
+    }
+}
+
+/// A one-page document with the last page left out has nothing to initial: the dialog says
+/// what to untick instead of only greying Apply, and unticked, the page is initialled.
+#[test]
+fn initial_every_page_says_why_a_one_page_document_has_nothing_to_initial() {
+    let mut h = harness(1, |app| app.initials = Some(pdfcraft_ui_egui::fill_sign::SavedSig::Typed("BB".into())));
+    let id = h.state().views[0].id;
+    assert!(h.state_mut().execute("house.initials"));
+    h.run_steps(3);
+    h.get_by_label_contains("This document has one page");
+    h.get_by_label("Leave out the last page").click();
+    h.run_steps(3);
+    assert!(h.query_by_label_contains("This document has one page").is_none());
+    h.get_by_label("Apply").click();
+    h.run_steps(4);
+    assert_eq!(h.state().session.get(id).unwrap().info.annotations.len(), 1, "the page is initialled");
+}
+
 /// View ▸ Read aloud is a command (menu and House tools). Where the system has no voices this
 /// build can use (anything but Windows), it says so and reads nothing.
 #[test]

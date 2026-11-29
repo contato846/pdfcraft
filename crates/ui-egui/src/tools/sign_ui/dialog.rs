@@ -378,6 +378,9 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     let mut go = false;
     #[cfg(not(target_arch = "wasm32"))]
     let mut pick = false;
+    // Keep as my default / Forget my default, acted on once the draft is let go.
+    let mut keep_default: Option<bool> = None;
+    let default_now = app.sign_default.clone();
     if d.rect.is_some() || d.field.is_some() {
         ui.label(egui::RichText::new(tl!("Appearance")).font(theme::semibold(12.5)));
         let graphic = graphic_of(app.signature.as_ref(), &d.graphic);
@@ -419,6 +422,22 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
             #[cfg(not(target_arch = "wasm32"))]
             if widgets::pill_button(ui, tl!("Choose image…"), false).clicked() {
                 pick = true;
+            }
+        });
+        // The look every signature starts with, kept in this computer's settings only.
+        ui.horizontal_wrapped(|ui| {
+            let this = crate::sign_ui::SignDefault::of(&d.graphic, &d.appearance);
+            let is_default = default_now.as_ref() == Some(&this);
+            if is_default {
+                ui.label(egui::RichText::new(tl!("This is your default appearance.")).small().color(t.text_muted));
+            } else if widgets::pill_button(ui, tl!("Keep as my default"), false)
+                .on_hover_text(tl!("Every signature starts with this graphic and these details. Kept on this computer only."))
+                .clicked()
+            {
+                keep_default = Some(true);
+            }
+            if default_now.is_some() && widgets::pill_button(ui, tl!("Forget my default"), false).clicked() {
+                keep_default = Some(false);
             }
         });
         ui.add_space(6.0);
@@ -493,6 +512,14 @@ fn sign_as(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> bool {
     #[cfg(not(target_arch = "wasm32"))]
     if pick {
         app.pick_sign_graphic_image();
+    }
+    match keep_default {
+        Some(true) => {
+            app.sign_default = app.sign_draft.as_ref().map(|d| crate::sign_ui::SignDefault::of(&d.graphic, &d.appearance));
+            app.notify_tr("Kept as your default signature appearance, on this computer only.");
+        }
+        Some(false) => app.sign_default = None,
+        None => {}
     }
     if go {
         match app.finish_signing() {

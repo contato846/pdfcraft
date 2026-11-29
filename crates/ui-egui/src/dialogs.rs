@@ -2062,6 +2062,9 @@ fn finish_redactions_and_fields(app: &mut PdfCraftApp, req: &mut Pending) {
                 if app.initials_draft.sign_last {
                     app.sign_last_page();
                 }
+            } else if app.initial_every_page_edit().is_none() {
+                // Nothing to place: never silent.
+                app.notify_tr("No initials were added: check that your initials are saved and that there are pages to initial.");
             }
         }
         Some(Dialog::DrmSocial) => app.apply_drm_social(),

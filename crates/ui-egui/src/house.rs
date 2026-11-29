@@ -429,12 +429,29 @@ pub(crate) fn initials_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens
     ui.add(widgets::checkbox(&mut d.skip_last, tl!("Leave out the last page")));
     ui.add(widgets::checkbox(&mut d.sign_last, tl!("Then sign the last page")));
     let n = app.initials_pages().len();
+    // Why Apply would do nothing, said here instead of a button that stays grey.
+    let (pages, locked) = app
+        .active_ids()
+        .and_then(|(_, id)| app.session.get(id))
+        .map_or((0, false), |doc| (doc.info.pages.len(), doc.is_signed() && app.session.lock_signed()));
+    let warn = egui::Color32::from_rgb(0xC6, 0x28, 0x28);
+    if locked {
+        ui.label(
+            egui::RichText::new(tl!("This document is signed and locked, so it can't be initialled any more. Initial the pages before signing."))
+                .color(warn),
+        );
+    } else if has_initials && n == 0 && pages == 1 {
+        ui.label(
+            egui::RichText::new(tl!("This document has one page, and the last page is left out. Untick \"Leave out the last page\" to initial it."))
+                .color(warn),
+        );
+    }
     ui.add_space(6.0);
     ui.label(egui::RichText::new(crate::i18n::fmt(tl!("Pages to initial: {n}"), &[("n", &n.to_string())])).small().color(t.text_faint));
     ui.add_space(12.0);
     let (mut apply, mut cancel) = (false, false);
     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-        if ui.add_enabled_ui(has_initials && n > 0, |ui| widgets::pill_button(ui, tl!("Apply"), true)).inner.clicked() {
+        if ui.add_enabled_ui(has_initials && n > 0 && !locked, |ui| widgets::pill_button(ui, tl!("Apply"), true)).inner.clicked() {
             apply = true;
         }
         if widgets::pill_button(ui, tl!("Cancel"), false).clicked() {

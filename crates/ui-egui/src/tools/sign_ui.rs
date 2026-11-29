@@ -112,6 +112,46 @@ pub enum SignGraphic {
     Image(#[serde(with = "crate::fill_sign::image_data")] SignatureImage),
 }
 
+/// The look a visible digital signature starts with when the user has kept one as their
+/// default: the graphic on its left and which details show beside it.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SignDefault {
+    pub graphic: SignGraphic,
+    pub name: bool,
+    pub date: bool,
+    pub reason: bool,
+    pub location: bool,
+    pub distinguished_name: bool,
+    pub labels: bool,
+}
+
+impl SignDefault {
+    /// The default that is this graphic with these details.
+    pub fn of(graphic: &SignGraphic, a: &Appearance) -> Self {
+        Self {
+            graphic: graphic.clone(),
+            name: a.name,
+            date: a.date,
+            reason: a.reason,
+            location: a.location,
+            distinguished_name: a.distinguished_name,
+            labels: a.labels,
+        }
+    }
+
+    /// The details it shows.
+    pub fn appearance(&self) -> Appearance {
+        Appearance {
+            name: self.name,
+            date: self.date,
+            reason: self.reason,
+            location: self.location,
+            distinguished_name: self.distinguished_name,
+            labels: self.labels,
+        }
+    }
+}
+
 /// The signing dialogs' state.
 #[derive(Clone, Debug, PartialEq)]
 pub struct SignDraft {
@@ -324,6 +364,17 @@ impl PdfCraftApp {
         };
         if let SignGraphic::Image(image) = &self.sign_graphic {
             draft.image = Some(image.clone());
+        }
+        // A default the user kept wins over what was last signed with.
+        if let Some(default) = &self.sign_default {
+            draft.appearance = default.appearance();
+            draft.graphic = match &default.graphic {
+                SignGraphic::FillSign if self.signature.is_none() => SignGraphic::Name,
+                g => g.clone(),
+            };
+            if let SignGraphic::Image(image) = &default.graphic {
+                draft.image = Some(image.clone());
+            }
         }
         self.sign_draft = Some(draft);
         self.dialog = Some(crate::Dialog::Sign);

@@ -173,6 +173,7 @@ impl PdfCraftApp {
         v["lock_signed"] = serde_json::json!(self.session.lock_signed());
         v["bar_items"] = serde_json::json!(self.bar_items);
         v["assistant"] = self.assistant.settings.to_json();
+        v["sign_default"] = serde_json::to_value(&self.sign_default).unwrap_or(serde_json::Value::Null);
         v["rulers"] = serde_json::json!({ "on": self.rulers.on, "help_seen": self.rulers.help_seen });
         // Set apart: one more key inside the macro above passes serde_json's recursion limit.
         v["default_page_gaps"] = serde_json::Value::Bool(self.view_defaults.show_page_gaps);
@@ -590,6 +591,8 @@ impl PdfCraftApp {
         }
         // An unreadable choice (a damaged image) falls back to the name.
         self.sign_graphic = serde_json::from_value(v["sign_graphic"].clone()).unwrap_or_default();
+        // Settings from before the default existed, or a default that no longer reads: none.
+        self.sign_default = serde_json::from_value(v["sign_default"].clone()).ok().flatten();
         if let Ok(ids) = serde_json::from_value::<Vec<DigitalIdEntry>>(v["digital_ids"].clone()) {
             self.digital_ids = ids;
         }
