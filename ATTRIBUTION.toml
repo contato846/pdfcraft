@@ -2589,6 +2589,8 @@ licence_file = "crates/sign/roots/icp-brasil/README.md"
 kind = "data"
 usage = "Test data: crates/sign/src/roots.rs checks it chains to a built-in root"
 sha256 = "5eb8318eff6fa975154c5b5680059ea770bcf9bd6b955af23248ecf9395bd2d5"
+
+[[asset]]
 path = "assets/icons/panel-left.svg"
 title = "Lucide icon \"panel-left\""
 author = "Lucide Contributors (portions Cole Bemis, Feather)"

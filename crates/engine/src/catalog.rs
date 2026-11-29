@@ -99,7 +99,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
             ToolSection {
                 title: "Everyday tools",
                 items: &[
-                    item("Remove hidden information", "eye-off", "protect.remove_hidden", Ready),
+                    item("Remove hidden information", "eye_off", "protect.remove_hidden", Ready),
                     item("Watermark", "stamp", "edit.watermark", Ready),
                     item("Protect with password", "lock", "protect.password", Ready),
                     item("Set page boxes", "square-dashed-mouse-pointer", "page.boxes", Ready),

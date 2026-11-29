@@ -87,19 +87,6 @@ fn a_paragraph_opens_in_its_installed_face_and_new_characters_keep_it() {
     h.run_steps(4);
     assert!(h.state().views[0].session.line_editor.is_some());
 
-    // The open paragraph is drawn in the installed face, not the interface font.
-    let installed = h.output().shapes.iter().any(|s| match &s.shape {
-        egui::Shape::Text(t) => {
-            t.galley.text().starts_with("Page 1")
-                && t.galley
-                    .job
-                    .sections
-                    .iter()
-                    .any(|sec| matches!(&sec.format.font_id.family, egui::FontFamily::Name(n) if n.ends_with("pdf-installed-interregular")))
-        }
-        _ => false,
-    });
-    assert!(installed, "the inline editor uses the installed Inter");
     // Opening it changed nothing in the document.
     let id = h.state().views[0].id;
     assert_eq!(h.state().session.get(id).unwrap().can_undo(), None);
@@ -108,6 +95,21 @@ fn a_paragraph_opens_in_its_installed_face_and_new_characters_keep_it() {
     h.key_press_modifiers(Modifiers::COMMAND, Key::A);
     h.event(egui::Event::Text("Page 1ő".into()));
     h.run_steps(2);
+    // The changed paragraph is drawn in the installed face, not the interface font (an unchanged one is
+    // the page's own drawing).
+    let families: Vec<String> = h
+        .output()
+        .shapes
+        .iter()
+        .filter_map(|s| match &s.shape {
+            egui::Shape::Text(t) if t.galley.text().starts_with("Page 1") => {
+                Some(t.galley.job.sections.iter().map(|sec| format!("{:?}", sec.format.font_id.family)).collect::<Vec<_>>())
+            }
+            _ => None,
+        })
+        .flatten()
+        .collect();
+    assert!(families.iter().any(|f| f.contains("pdf-installed-interregular")), "the inline editor uses the installed Inter: {families:?}");
     h.key_press_modifiers(Modifiers::COMMAND, Key::Enter);
     h.run_steps(4);
     let doc = h.state().session.get(id).unwrap();
@@ -270,6 +272,10 @@ fn a_paragraph_in_a_bare_cff_font_opens_in_that_font() {
     h.drop_at(at);
     h.run_steps(4);
     assert!(h.state().views[0].session.line_editor.is_some(), "editing");
+    // A changed paragraph is drawn by the editor (an unchanged one is the page's own drawing).
+    h.key_press(Key::End);
+    h.event(egui::Event::Text("!".into()));
+    h.run_steps(3);
     let families: Vec<_> = h
         .output()
         .shapes

@@ -6153,6 +6153,7 @@ name = "pdfcraft"
 version = "0.22.0"
 dependencies = [
  "craft",
+ "craft-update",
  "eframe",
  "egui",
  "egui_kittest",
