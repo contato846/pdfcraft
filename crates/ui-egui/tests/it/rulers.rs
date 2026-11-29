@@ -122,9 +122,15 @@ fn a_guide_pulled_from_the_top_ruler_lands_where_it_is_let_go() {
     assert_eq!(guides.len(), 1, "{guides:?}");
     assert!(!guides[0].vertical, "the top ruler gives horizontal guides");
     assert!((cm(guides[0].at) - 2.54).abs() < 0.05, "{} cm", cm(guides[0].at));
-    // Its mark on the left ruler, dragged off the pages, removes it.
+    // Its mark slid along the left ruler moves it: another inch down, the pointer never leaving
+    // the ruler.
+    drag(&mut h, egui::pos2(corner.x, page.min.y + guides[0].at * z), egui::pos2(corner.x, page.min.y + 144.0 * z));
+    let guides = h.state().rulers.of(id).guides;
+    assert_eq!(guides.len(), 1, "sliding the mark along its ruler keeps the guide: {guides:?}");
+    assert!((cm(guides[0].at) - 5.08).abs() < 0.05, "{} cm", cm(guides[0].at));
+    // Let go on the corner where the rulers meet, it is removed.
     drag(&mut h, egui::pos2(corner.x, page.min.y + guides[0].at * z), corner);
-    assert!(h.state().rulers.of(id).guides.is_empty(), "let go off the pages, the guide is put away");
+    assert!(h.state().rulers.of(id).guides.is_empty(), "let go on the corner, the guide is put away");
 }
 
 #[test]

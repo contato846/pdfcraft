@@ -202,6 +202,8 @@ struct Frame<'a> {
     left: Rect,
     /// The pointer, while it is over the pages' area.
     over_pages: Option<Pos2>,
+    /// The pointer, wherever it is.
+    pointer: Option<Pos2>,
     /// Where the button went down: a drag is only noticed some pixels later, and by then the
     /// pointer has left the small mark it pressed.
     press: Option<Pos2>,
@@ -232,7 +234,8 @@ pub(crate) fn show(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, full:
         .collect();
     let current = view.current;
     let body = body(full);
-    let over_pages = ui.ctx().pointer_latest_pos().filter(|p| body.contains(*p));
+    let pointer = ui.ctx().pointer_latest_pos();
+    let over_pages = pointer.filter(|p| body.contains(*p));
     // Numbered for the page under the pointer, else the current one, else any.
     let reference = over_pages
         .and_then(|p| pages.iter().find(|(_, r, _)| r.contains(p)).copied())
@@ -247,6 +250,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, full:
         top: Rect::from_min_max(pos2(body.min.x, full.min.y), pos2(full.max.x, body.min.y)),
         left: Rect::from_min_max(pos2(full.min.x, body.min.y), pos2(body.min.x, full.max.y)),
         over_pages,
+        pointer,
         press: ui.input(|i| i.pointer.press_origin()),
         shift: ui.input(|i| i.modifiers.shift),
         comma: decimal_comma(),
@@ -328,8 +332,26 @@ fn take_hold(rulers: &mut Rulers, doc: DocId, frame: &Frame<'_>, hands: &Hands) 
     }
 }
 
-/// The end of a drag. Let go over the pages, it takes effect there. Let go anywhere else, a new
-/// guide or a new zero is given up, and a guide that was being moved is put away.
+/// Where a guide being moved by its mark would land, in points from the page's edge along its
+/// own direction: under the pointer while that is over the pages, or along the guide's own
+/// ruler (sliding the mark along the ruler moves the guide, as on the page). `None` anywhere
+/// else, which is where a guide is let go to remove it.
+fn slid(frame: &Frame<'_>, vertical: bool) -> Option<f32> {
+    let p = frame.pointer?;
+    let own_ruler = if vertical { frame.top } else { frame.left };
+    let (_, r, z) = if frame.body.contains(p) {
+        page_at(frame.pages, p)?
+    } else if own_ruler.contains(p) {
+        frame.reference?
+    } else {
+        return None;
+    };
+    Some(if vertical { (p.x - r.min.x) / z } else { (p.y - r.min.y) / z })
+}
+
+/// The end of a drag. Let go over the pages, it takes effect there; a guide being moved also
+/// lands when let go along its own ruler. Let go anywhere else, a new guide or a new zero is
+/// given up, and a guide that was being moved is put away.
 fn let_go(rulers: &mut Rulers, doc: DocId, frame: &Frame<'_>, hands: &Hands) {
     if !(hands.corner.drag_stopped() || hands.top.drag_stopped() || hands.left.drag_stopped()) {
         return;
@@ -347,13 +369,18 @@ fn let_go(rulers: &mut Rulers, doc: DocId, frame: &Frame<'_>, hands: &Hands) {
     match (drag, landed) {
         (Drag::Origin, Some((x, y))) => own.origin = [snapped(x, frame.shift), snapped(y, frame.shift)],
         (Drag::New { vertical }, Some(at)) if own.guides.len() < MAX_GUIDES => own.guides.push(Guide { vertical, at: place(vertical, at) }),
-        (Drag::Move(i), Some(at)) => {
-            if let Some(g) = own.guides.get_mut(i) {
-                g.at = place(g.vertical, at);
+        (Drag::Move(i), _) => {
+            let Some(vertical) = own.guides.get(i).map(|g| g.vertical) else { return };
+            match slid(frame, vertical) {
+                Some(at) => {
+                    if let Some(g) = own.guides.get_mut(i) {
+                        g.at = place(vertical, (at, at));
+                    }
+                }
+                None => {
+                    own.guides.remove(i);
+                }
             }
-        }
-        (Drag::Move(i), None) if i < own.guides.len() => {
-            own.guides.remove(i);
         }
         _ => {}
     }
@@ -475,6 +502,18 @@ fn paint_guides(painter: &egui::Painter, body_painter: &egui::Painter, frame: &F
 /// Where the pointer is: a mark on each ruler, the reading on the page it is over, and the
 /// line of what is being pulled, which follows it until it is let go.
 fn paint_pointer(painter: &egui::Painter, body_painter: &egui::Painter, frame: &Frame<'_>, state: &DocRulers, drag: Option<Drag>) {
+    // A guide being slid along its own ruler: its line follows there too.
+    if frame.over_pages.is_none()
+        && let Some(Drag::Move(i)) = drag
+        && let Some(g) = state.guides.get(i)
+        && let (Some(p), Some(_)) = (frame.pointer, slid(frame, g.vertical))
+    {
+        if g.vertical {
+            body_painter.vline(p.x, frame.body.y_range(), Stroke::new(1.0, frame.line));
+        } else {
+            body_painter.hline(frame.body.x_range(), p.y, Stroke::new(1.0, frame.line));
+        }
+    }
     let Some(p) = frame.over_pages else { return };
     let t = frame.t;
     painter.with_clip_rect(frame.top).vline(p.x, frame.top.y_range(), Stroke::new(1.0, t.accent));
@@ -544,7 +583,7 @@ pub(crate) fn help_window(app: &mut PdfCraftApp, ctx: &egui::Context) {
             (tl!("The zero"), tl!("It starts at the top-left corner of each page. To measure from somewhere else, drag the cross in the corner where the rulers meet onto the page and let go at the new zero. Double-click that cross to put the zero back.")),
             (tl!("Guides"), tl!("Drag from the top ruler down onto the page for a horizontal line, or from the left ruler for a vertical one. Each guide shows its distance from the zero, and two guides show the distance between them.")),
             (tl!("Comparing pages"), tl!("A guide is drawn on every page at the same distance from the page's corner. Set one on a margin or an element, then go to another page: what lines up there is at the same measure.")),
-            (tl!("Moving and removing"), tl!("Drag a guide's small triangle on the ruler to move it; let it go outside the pages to remove it. Right-click a ruler to remove all guides or put the zero back.")),
+            (tl!("Moving and removing"), tl!("Drag a guide's small triangle along the ruler, or onto the page, to move it. To remove it, let it go on the corner where the rulers meet. Right-click a ruler to remove all guides or put the zero back.")),
             (tl!("Whole millimetres"), tl!("Hold Shift while letting go and the zero or the guide lands on a whole millimetre. Zoom in for a finer aim: the zoom never changes a measure.")),
         ];
         for (title, text) in steps {
