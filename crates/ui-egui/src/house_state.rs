@@ -93,6 +93,9 @@ pub(crate) fn frame(app: &mut PdfCraftApp, ctx: &egui::Context) {
     app.poll_read_aloud(ctx);
     app.poll_spreads(ctx);
     app.poll_assistant();
+    crate::house_fonts::keep(app);
+    // The original's community card is not this build's to show.
+    app.community_card_closed = true;
     let open: Vec<pdfcraft_engine::DocId> = app.views.iter().map(|v| v.id).collect();
     app.house.rulers.keep_only(&open);
 }
@@ -254,4 +257,52 @@ pub(crate) fn apply_settings_text(app: &mut PdfCraftApp, text: &str) {
 pub(crate) fn legacy_settings(root: &serde_json::Map<String, serde_json::Value>) -> Option<String> {
     let kept: serde_json::Map<String, serde_json::Value> = KEYS.iter().filter_map(|k| root.get(*k).map(|v| ((*k).to_owned(), v.clone()))).collect();
     (!kept.is_empty()).then(|| serde_json::Value::Object(kept).to_string())
+}
+
+/// This build's view options (`--rulers on`, `--ruler-zero 2.5,3`, …): `None` for a key that is
+/// not one of them.
+pub(crate) fn option(app: &mut PdfCraftApp, ctx: &egui::Context, key: &str, value: &str) -> Option<Result<(), String>> {
+    let doc = app.active.and_then(|i| app.views.get(i)).map(|v| v.id);
+    Some(match (key, doc) {
+        ("rulers", _) => {
+            app.house.rulers.on = match value {
+                "on" => true,
+                "off" => false,
+                _ => return Some(Err("rulers must be on or off".into())),
+            };
+            // Set from outside, nobody is there to read how to use them.
+            app.house.rulers.help_seen = true;
+            Ok(())
+        }
+        // "x,y" in centimetres from the shown page's top-left corner.
+        ("ruler-zero", Some(id)) => {
+            let parsed = value.split_once(',').and_then(|(x, y)| Some((x.trim().parse::<f32>().ok()?, y.trim().parse::<f32>().ok()?)));
+            match parsed {
+                Some((x, y)) => app.house.rulers.set_zero_cm(id, x, y),
+                None => Err("ruler-zero must be x,y in centimetres, such as 2.5,3".into()),
+            }
+        }
+        // "h 2.5" or "v 3": a horizontal or vertical guide, in centimetres from the zero; "clear" removes all.
+        ("ruler-guide", Some(id)) => {
+            if value.trim() == "clear" {
+                app.house.rulers.clear_guides(id);
+                return Some(Ok(()));
+            }
+            let parsed =
+                value.trim().split_once(' ').and_then(|(d, at)| Some((matches!(d, "v" | "h").then_some(d == "v")?, at.trim().parse::<f32>().ok()?)));
+            match parsed {
+                Some((vertical, at)) => app.house.rulers.add_guide_cm(id, vertical, at),
+                None => Err("ruler-guide must be h or v and a distance in centimetres, such as h 2.5, or clear".into()),
+            }
+        }
+        // Open a command's dialog or tool, as its menu entry does (screenshots, automation).
+        ("command", _) => {
+            if app.execute(ctx, value) {
+                Ok(())
+            } else {
+                Err(format!("unknown or unavailable command {value}"))
+            }
+        }
+        _ => return None,
+    })
 }

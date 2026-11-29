@@ -90,7 +90,10 @@ pub(crate) fn source_faces(cx: &impl FacesCx, doc: &pdfcraft_engine::Document, p
         .collect();
     let mut faces = BTreeMap::new();
     for (program, (face, resource, key)) in programs.iter().zip(&keys) {
-        let siblings: Vec<String> = keys.iter().filter(|(f, r, _)| f == face && r != resource).map(|(.., k)| k.clone()).collect();
+        let mut siblings: Vec<String> = keys.iter().filter(|(f, r, _)| f == face && r != resource).map(|(.., k)| k.clone()).collect();
+        // A subset lacks the glyphs the PDF never used; the installed full face draws those in
+        // the paragraph's own face instead of the interface font.
+        siblings.extend(crate::house_fonts::face(cx, &program.face).map(|(key, _)| key));
         // The load runs as a job: it takes the face already made, so the program's bytes are copied once, here.
         let state = cx.document_face(key, || {
             let face = FaceBytes::new(Arc::from(program.bytes.as_slice()), 0).chain(siblings);
@@ -98,6 +101,16 @@ pub(crate) fn source_faces(cx: &impl FacesCx, doc: &pdfcraft_engine::Document, p
         });
         if let FaceState::Ready(face) = state {
             faces.insert(program.resource.clone(), face);
+        }
+    }
+    // Runs whose PDF font can't be drawn here (a bare CFF or Type 1 program, or one not embedded
+    // at all) show in the matching installed face rather than in the interface font. Display
+    // only: the document is not changed.
+    for line in doc.text_lines(page) {
+        if !faces.contains_key(&line.font)
+            && let Some(face) = crate::house_fonts::ready(cx, &line.base_font)
+        {
+            faces.insert(line.font.clone(), face);
         }
     }
     faces

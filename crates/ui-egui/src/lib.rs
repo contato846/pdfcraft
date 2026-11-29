@@ -54,7 +54,8 @@ pub use sign_ui::{DigitalIdEntry, SignDraft, SignGraphic, SignStep};
 pub mod assistant;
 pub mod drm_social;
 pub mod house;
-pub mod house_state;
+pub mod house_fonts;
+mod house_state;
 pub mod house_ui;
 #[path = "house_updates.rs"]
 pub mod updates;

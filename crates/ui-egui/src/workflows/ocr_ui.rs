@@ -236,7 +236,11 @@ pub(crate) fn keep_asking_while_probing(ctx: &egui::Context) {
     }
 }
 
-/// Every engine the dialog offers, in its order.
+/// Every engine the dialog offers, in its order. Windows' own recogniser comes first where there
+/// is one: it reads Portuguese with its accents.
+#[cfg(windows)]
+const ENGINES: [EngineChoice; 4] = [EngineChoice::Windows, EngineChoice::Auto, EngineChoice::Ocrs, EngineChoice::Tesseract];
+#[cfg(not(windows))]
 const ENGINES: [EngineChoice; 3] = [EngineChoice::Auto, EngineChoice::Ocrs, EngineChoice::Tesseract];
 
 /// The resolutions "Downsample to" offers.

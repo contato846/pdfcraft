@@ -87,6 +87,10 @@ struct PrefsDraft {
     hide_empty_highlight_hover: bool,
     flatten_fill_sign_on_save: bool,
     ask_to_lock_signatures: bool,
+    /// A signed document accepts nothing but new signatures.
+    lock_signed: bool,
+    /// The bundled ICP-Brasil roots count as trusted.
+    builtin_roots: bool,
     date_format: String,
     date_language: Option<String>,
     javascript: bool,
@@ -123,6 +127,8 @@ impl PrefsDraft {
             hide_empty_highlight_hover: app.comment_prefs.hide_empty_highlight_hover,
             flatten_fill_sign_on_save: app.flatten_fill_sign_on_save,
             ask_to_lock_signatures: app.ask_to_lock_signatures,
+            lock_signed: app.session.lock_signed(),
+            builtin_roots: app.session.builtin_roots(),
             date_format: app.session.date_format().to_string(),
             date_language: app.session.date_language().map(str::to_string),
             javascript: app.session.javascript(),
@@ -164,6 +170,8 @@ impl PrefsDraft {
             hide_empty_highlight_hover: prefs.hide_empty_highlight_hover,
             flatten_fill_sign_on_save: false,
             ask_to_lock_signatures: true,
+            lock_signed: true,
+            builtin_roots: engine.builtin_roots(),
             date_format: engine.date_format().to_string(),
             date_language: engine.date_language().map(str::to_string),
             javascript: engine.javascript(),
@@ -483,6 +491,8 @@ impl PreferencesModel for Prefs<'_> {
             ("comment.hide_hover", PrefValue::Bool(v)) => d.hide_empty_highlight_hover = v,
             ("fill.flatten", PrefValue::Bool(v)) => d.flatten_fill_sign_on_save = v,
             ("fill.ask_lock", PrefValue::Bool(v)) => d.ask_to_lock_signatures = v,
+            ("fill.lock_signed", PrefValue::Bool(v)) => d.lock_signed = v,
+            ("fill.builtin_roots", PrefValue::Bool(v)) => d.builtin_roots = v,
             ("fill.date_preset", PrefValue::Choice(id)) => {
                 if id != self.texts.date_custom_id {
                     d.date_format = id;
@@ -578,6 +588,8 @@ impl PreferencesModel for Prefs<'_> {
             "fill" => {
                 d.flatten_fill_sign_on_save = fresh.flatten_fill_sign_on_save;
                 d.ask_to_lock_signatures = fresh.ask_to_lock_signatures;
+                d.lock_signed = fresh.lock_signed;
+                d.builtin_roots = fresh.builtin_roots;
                 d.date_format = fresh.date_format;
                 d.date_language = fresh.date_language;
             }
@@ -652,6 +664,13 @@ impl PreferencesDraft for Prefs<'_> {
         self.app.comment_prefs.hide_empty_highlight_hover = d.hide_empty_highlight_hover;
         self.app.flatten_fill_sign_on_save = d.flatten_fill_sign_on_save;
         self.app.ask_to_lock_signatures = d.ask_to_lock_signatures;
+        self.app.session.set_lock_signed(d.lock_signed);
+        if self.app.session.builtin_roots() != d.builtin_roots {
+            self.app.session.set_builtin_roots(d.builtin_roots);
+            for view in &mut self.app.views {
+                view.invalidate_content();
+            }
+        }
 
         self.app.session.set_javascript(d.javascript);
         self.app.apply_selection(std::mem::take(&mut *self.selection));
@@ -821,6 +840,12 @@ impl Prefs<'_> {
                 RowKind::Bool(d.ask_to_lock_signatures),
             )
             .enabled(!d.flatten_fill_sign_on_save),
+            RowSpec::new("fill.lock_signed", tl!("Lock a document once it is signed"), RowKind::Bool(d.lock_signed)).help(tl!(
+                "A signed document accepts nothing but new signatures. The first signature also records the lock in the file."
+            )),
+            RowSpec::new("fill.builtin_roots", tl!("Trust the ICP-Brasil root certificates"), RowKind::Bool(d.builtin_roots)).help(tl!(
+                "Signatures made with Brazilian e-CPF and e-CNPJ certificates then validate without adding each authority by hand."
+            )),
             RowSpec::new("fill.date_preset", tl!("Fill & Sign dates"), RowKind::choice(preset, presets)).keywords(tl!("Date format")),
             RowSpec::new("fill.date_pattern", tl!("Pattern"), RowKind::CustomRows).keywords(tl!("Date format")).help(t.date_help.as_str()),
             RowSpec::new("fill.date_language", tl!("Language"), RowKind::choice(language, languages)).keywords(tl!("Date format")),

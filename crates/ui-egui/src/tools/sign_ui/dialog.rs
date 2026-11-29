@@ -72,6 +72,10 @@ struct Asked {
     image: bool,
     /// Enter in the password field.
     submit: bool,
+    /// The appearance kept as this computer's default, for the body to compare the draft with.
+    default_now: Option<super::SignDefault>,
+    /// Keep as my default (`true`) or Forget my default (`false`).
+    keep_default: Option<bool>,
 }
 
 /// Shows the signing dialog while a signing draft is open, and carries out what it asks.
@@ -100,7 +104,8 @@ pub(crate) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     let mut asked = Asked::default();
     let mut open = true;
     let out = {
-        let PdfCraftApp { sign_draft, digital_ids, signature, .. } = &mut *app;
+        let PdfCraftApp { sign_draft, digital_ids, signature, house, .. } = &mut *app;
+        asked.default_now = house.sign_default.clone();
         let Some(draft) = sign_draft.as_mut() else { return };
         let ids: &[DigitalIdEntry] = digital_ids;
         let extras = extra_buttons(draft, ids);
@@ -168,6 +173,14 @@ fn run(ctx: &egui::Context, app: &mut PdfCraftApp, step: SignStep, picked: Optio
     }
     if asked.image {
         app.pick_sign_graphic_image();
+    }
+    match asked.keep_default {
+        Some(true) => {
+            app.house.sign_default = app.sign_draft.as_ref().map(|d| super::SignDefault::of(&d.graphic, &d.appearance));
+            app.notify_tr("Kept as your default signature appearance, on this computer only.");
+        }
+        Some(false) => app.house.sign_default = None,
+        None => {}
     }
     let has_ids = !app.digital_ids.is_empty();
     let mut sign_now = asked.submit && step == SignStep::SignAs;
@@ -509,6 +522,20 @@ fn sign_as(
         if Button::new(tl!("Choose image…")).show(ui).clicked() {
             asked.image = true;
         }
+        // The look every signature starts with, kept in this computer's settings only.
+        let this = super::SignDefault::of(&d.graphic, &d.appearance);
+        if asked.default_now.as_ref() == Some(&this) {
+            caption(tl!("This is your default appearance.")).show(ui);
+        } else if Button::new(tl!("Keep as my default"))
+            .tooltip(tl!("Every signature starts with this graphic and these details. Kept on this computer only."))
+            .show(ui)
+            .clicked()
+        {
+            asked.keep_default = Some(true);
+        }
+        if asked.default_now.is_some() && Button::new(tl!("Forget my default")).show(ui).clicked() {
+            asked.keep_default = Some(false);
+        }
     } else {
         caption(tl!("The signature will be invisible.")).show(ui);
     }
@@ -524,6 +551,9 @@ fn sign_as(
             Select::new(tl!("Permitted actions after certifying"), Bind::bound(&mut permitted), &entries).show(ui);
         });
         d.certify = Some(permitted);
+    }
+    if let Some(lock) = &mut d.lock {
+        Checkbox::new(Bind::bound(lock)).label(tl!("Lock the document after signing (only new signatures allowed)")).show(ui);
     }
     for (label, value) in [(tl!("Reason"), &mut d.reason), (tl!("Location"), &mut d.location)] {
         Field::new(label).show(ui, |ui, _| {

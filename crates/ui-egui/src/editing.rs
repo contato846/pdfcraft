@@ -167,6 +167,7 @@ impl PdfCraftApp {
     /// Apply an edit to the active document. Returns `true` on success; failures are shown.
     pub fn apply_edit(&mut self, ctx: &egui::Context, edit: Edit) -> bool {
         let Some((i, id)) = self.active_ids() else { return false };
+        self.register_faces_for(id, &edit);
         // Taken whatever happens to this edit, so it never carries over to another.
         let across_pages = std::mem::take(&mut self.views[i].session.marks_across_pages).filter(|_| annotated_pages(&edit).is_some());
         let label = edit.label();
@@ -315,6 +316,9 @@ impl PdfCraftApp {
                         view.session.line_editor = Some(ed);
                         view.session.pending_text_open = None;
                     }
+                }
+                if self.said_signed_locked(&e) {
+                    return false;
                 }
                 let message = if matches!(edit, Edit::MoveObjects { .. }) { crate::object_ui::move_error(&e) } else { e.to_string() };
                 let text = crate::i18n::fmt(tl!("{label} failed: {e}"), &[("label", &crate::i18n::edit_label(&label)), ("e", &message)]);
@@ -1106,6 +1110,10 @@ impl PdfCraftApp {
         if !self.flatten_fill_sign_on_save {
             return true;
         }
+        // A locked signed document is saved as it stands: baking would be an edit.
+        if self.session.lock_signed() && self.session.get(id).is_some_and(|d| d.is_signed()) {
+            return true;
+        }
         let before = self.session.get(id).map(|d| d.edit_generation());
         if let Err(e) = self.session.apply(id, Edit::FlattenFillSign) {
             self.notify_error(e);
@@ -1814,5 +1822,56 @@ mod content_page_tests {
         assert_eq!(content_page(&moved), Some(3));
         assert_eq!(content_page(&Edit::RotatePages { pages: vec![0], degrees: 90 }), None);
         assert_eq!(content_page(&Edit::SetInfo { key: "Title".into(), value: "x".into() }), None);
+    }
+}
+
+impl PdfCraftApp {
+    /// A paragraph rewritten without a chosen face: the installed faces it can be drawn in are
+    /// made known to the engine first.
+    fn register_faces_for(&mut self, id: pdfcraft_engine::DocId, edit: &Edit) {
+        if let Edit::EditTextBlock { page, block, text, style } = edit
+            && style.family.is_none()
+            && style.resource.is_none()
+        {
+            self.register_installed_faces(id, *page, *block, text);
+        }
+    }
+
+    /// A signed document refused the edit because it is locked: said in the interface's words.
+    fn said_signed_locked(&mut self, e: &pdfcraft_engine::EditError) -> bool {
+        let locked = matches!(e, pdfcraft_engine::EditError::SignedLocked);
+        if locked {
+            self.notify_tr("This document is signed, so it is locked: only new signatures can be added.");
+        }
+        locked
+    }
+
+    /// Before a paragraph is rewritten with new characters, load the installed full face of
+    /// each of its fonts into the page. The rewrite then keeps the paragraph's face for
+    /// characters its embedded subset lacks, instead of falling back to another face.
+    /// Only when the draft has characters the paragraph didn't, and only once per face and page.
+    fn register_installed_faces(&mut self, id: crate::DocId, page: usize, block: usize, draft: &str) {
+        let Some(doc) = self.session.get(id) else { return };
+        let Some(b) = doc.text_blocks(page).into_iter().nth(block) else { return };
+        if draft.chars().filter(|c| !c.is_whitespace()).all(|c| b.text.contains(c)) {
+            return;
+        }
+        let lines = doc.text_lines(page);
+        let registered: Vec<String> = doc
+            .text_editor_fonts(page)
+            .into_iter()
+            .filter(|f| f.resource.starts_with("PCFull"))
+            .map(|f| pdfcraft_fonts::embedding::face_key(&f.face))
+            .collect();
+        let faces: std::collections::BTreeMap<String, String> =
+            b.lines.iter().filter_map(|i| lines.get(*i)).map(|l| (pdfcraft_fonts::embedding::face_key(&l.base_font), l.base_font.clone())).collect();
+        for (key, face) in faces {
+            if key.is_empty() || registered.contains(&key) {
+                continue;
+            }
+            let Some(bytes) = crate::house_fonts::installed_match(&face) else { continue };
+            // A face the engine refuses (a font collection, a variable font) just isn't used.
+            let _ = self.session.apply(id, Edit::RegisterTextFont { page, bytes: std::sync::Arc::new(bytes) });
+        }
     }
 }
