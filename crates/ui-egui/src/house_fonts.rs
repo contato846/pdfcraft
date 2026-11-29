@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-use craft::ui::primitives::FacesCx;
 use craft::ui::fonts::{FaceBytes, FaceState, FontRef};
+use craft::ui::primitives::FacesCx;
 
 /// The installed font files by face key (the PostScript name without a subset tag).
 type Index = Arc<BTreeMap<String, PathBuf>>;
@@ -24,12 +24,8 @@ pub(crate) fn keep(app: &mut crate::PdfCraftApp) {
         return;
     }
     let Some(found) = app.installed_document_fonts(false) else { return };
-    let map: BTreeMap<String, PathBuf> = found
-        .files
-        .iter()
-        .map(|f| (pdfcraft_fonts::embedding::face_key(&f.face), f.path.clone()))
-        .filter(|(key, _)| !key.is_empty())
-        .collect();
+    let map: BTreeMap<String, PathBuf> =
+        found.files.iter().map(|f| (pdfcraft_fonts::embedding::face_key(&f.face), f.path.clone())).filter(|(key, _)| !key.is_empty()).collect();
     if let Ok(mut i) = index().lock() {
         *i = Some(Arc::new(map));
     }

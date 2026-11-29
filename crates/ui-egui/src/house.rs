@@ -136,10 +136,7 @@ pub(crate) fn finish_body(ui: &mut egui::Ui, d: &mut FinishDraft, t: &Tokens) ->
         }
     });
     ui.add_space(10.0);
-    widgets::checkbox(ui, 
-        &mut d.strip_xmp,
-        tl!("Remove the XMP metadata of other applications (InDesign history, document IDs, image metadata)"),
-    );
+    widgets::checkbox(ui, &mut d.strip_xmp, tl!("Remove the XMP metadata of other applications (InDesign history, document IDs, image metadata)"));
     widgets::checkbox(ui, &mut d.strip_private, tl!("Remove the private data of other applications"));
     ui.add_enabled_ui(d.has_bookmarks, |ui| {
         widgets::checkbox(ui, &mut d.show_bookmarks, tl!("Open with the bookmarks panel"));
@@ -482,8 +479,8 @@ mod tests {
 
     #[test]
     fn initials_sit_at_the_chosen_spot_as_displayed() {
-        let drawn = SavedSig::Drawn(vec![vec![[0.0, 0.0], [1.0, 0.3]]]);
-        let typed = SavedSig::Typed("BB".into());
+        let drawn = SavedSignature::Drawn(vec![vec![[0.0, 0.0], [1.0, 0.3]]]);
+        let typed = SavedSignature::Typed("BB".into());
         for sig in [&drawn, &typed] {
             for rotation in [0, 90, 180, 270] {
                 let info = page(rotation);
@@ -502,6 +499,6 @@ mod tests {
     #[test]
     fn a_page_without_size_gets_no_initials() {
         let info = PageInfo { width: 0.0, height: 0.0, label: String::new(), crop: [0.0; 4], rotation: 0 };
-        assert!(initials_on(0, &info, &SavedSig::Typed("BB".into()), InitialsSpot::BottomRight, 20.0, "").is_none());
+        assert!(initials_on(0, &info, &SavedSignature::Typed("BB".into()), InitialsSpot::BottomRight, 20.0, "").is_none());
     }
 }

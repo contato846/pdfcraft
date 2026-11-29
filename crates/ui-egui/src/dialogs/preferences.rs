@@ -840,12 +840,10 @@ impl Prefs<'_> {
                 RowKind::Bool(d.ask_to_lock_signatures),
             )
             .enabled(!d.flatten_fill_sign_on_save),
-            RowSpec::new("fill.lock_signed", tl!("Lock a document once it is signed"), RowKind::Bool(d.lock_signed)).help(tl!(
-                "A signed document accepts nothing but new signatures. The first signature also records the lock in the file."
-            )),
-            RowSpec::new("fill.builtin_roots", tl!("Trust the ICP-Brasil root certificates"), RowKind::Bool(d.builtin_roots)).help(tl!(
-                "Signatures made with Brazilian e-CPF and e-CNPJ certificates then validate without adding each authority by hand."
-            )),
+            RowSpec::new("fill.lock_signed", tl!("Lock a document once it is signed"), RowKind::Bool(d.lock_signed))
+                .help(tl!("A signed document accepts nothing but new signatures. The first signature also records the lock in the file.")),
+            RowSpec::new("fill.builtin_roots", tl!("Trust the ICP-Brasil root certificates"), RowKind::Bool(d.builtin_roots))
+                .help(tl!("Signatures made with Brazilian e-CPF and e-CNPJ certificates then validate without adding each authority by hand.")),
             RowSpec::new("fill.date_preset", tl!("Fill & Sign dates"), RowKind::choice(preset, presets)).keywords(tl!("Date format")),
             RowSpec::new("fill.date_pattern", tl!("Pattern"), RowKind::CustomRows).keywords(tl!("Date format")).help(t.date_help.as_str()),
             RowSpec::new("fill.date_language", tl!("Language"), RowKind::choice(language, languages)).keywords(tl!("Date format")),

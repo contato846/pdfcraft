@@ -910,7 +910,10 @@ fn panel_body(ui: &mut egui::Ui, t: &Tokens, skin: &Skin, a: &mut Assistant, has
                 let model = &mut s.models[p.index()];
                 if list.is_empty() {
                     ui.add(
-                        widgets::text_line(model).desired_width(ui.available_width() - 34.0).background_color(t.field).id_salt(("ai-model", p.index())),
+                        widgets::text_line(model)
+                            .desired_width(ui.available_width() - 34.0)
+                            .background_color(t.field)
+                            .id_salt(("ai-model", p.index())),
                     );
                 } else {
                     ui.menu_button(model.clone(), |ui| {
@@ -924,9 +927,7 @@ fn panel_body(ui: &mut egui::Ui, t: &Tokens, skin: &Skin, a: &mut Assistant, has
                 }
                 let fetching = a.fetch.is_some();
                 if ui
-                    .add_enabled_ui(!fetching && has_transport, |ui| {
-                        widgets::icon_button(ui, "rotate-cw", false, tl!("Refresh the model list"))
-                    })
+                    .add_enabled_ui(!fetching && has_transport, |ui| widgets::icon_button(ui, "rotate-cw", false, tl!("Refresh the model list")))
                     .inner
                     .clicked()
                 {

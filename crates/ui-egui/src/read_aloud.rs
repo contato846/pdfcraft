@@ -10,8 +10,8 @@ use pdfcraft_platform::speech::{SpeechState, VoiceInfo};
 use pdfcraft_render::PageText;
 
 use crate::PdfCraftApp;
-use crate::house_ui::Tokens;
 use crate::house_ui as widgets;
+use crate::house_ui::Tokens;
 
 /// What a page's text is spoken as, and for each UTF-16 unit of it the glyph it came from.
 pub fn spoken_text(text: &PageText) -> (String, Vec<usize>) {

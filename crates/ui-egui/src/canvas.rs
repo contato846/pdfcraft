@@ -1636,7 +1636,11 @@ pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     // View ▸ Rulers: the pages get what the two strips leave, and the rulers are drawn once the pages are, so they
     // know where each page ended up.
     if crate::rulers::shown(app, index) {
-        let _ = document_area_at(app, index, crate::rulers::body(rect), ui);
+        // The notice bars too are laid out in what the strips leave.
+        let body = crate::rulers::body(rect);
+        ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+            let _ = document_area_at(app, index, body, ui);
+        });
         crate::rulers::show(app, index, ui, rect);
         return;
     }

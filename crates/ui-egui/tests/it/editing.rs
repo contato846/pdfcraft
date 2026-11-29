@@ -7614,7 +7614,7 @@ fn private_new_chinese_keyboard_input_preserves_font_layout_and_saved_pixels() {
 /// The application and producer are edited like the title, and a cleared one leaves the document.
 #[test]
 fn metadata_application_and_producer_are_editable() {
-    let mut h = harness(1, |app| app.set_option("dialog", "properties").unwrap());
+    let mut h = harness(1, |app| app.set_option(&egui::Context::default(), "dialog", "properties").unwrap());
     let creator = h.get_by_role_and_label(Role::TextInput, "Application");
     creator.focus();
     creator.type_text("Editora Exemplo");
@@ -7630,7 +7630,7 @@ fn metadata_application_and_producer_are_editable() {
     assert_eq!(doc.info_value("Creator").as_deref(), Some("Editora Exemplo"));
     assert_eq!(doc.info_value("Producer").as_deref(), Some("x"));
     // Clearing the producer removes it.
-    h.state_mut().set_option("dialog", "properties").unwrap();
+    h.state_mut().set_option(&egui::Context::default(), "dialog", "properties").unwrap();
     h.run_steps(2);
     let producer = h.get_by_role_and_label(Role::TextInput, "PDF producer");
     producer.focus();
@@ -7642,7 +7642,7 @@ fn metadata_application_and_producer_are_editable() {
     assert_eq!(h.state().session.get(id).unwrap().info_value("Producer"), None);
 }
 
-/// Edit metadata follows Edit and Use a certificate follows E-Sign; the bar's context menu adds
+/// Edit metadata and Use a certificate follow the workspaces, in that order; the bar's context menu adds
 /// and removes tools, and the choice survives a restart.
 #[test]
 fn the_mode_bar_offers_metadata_certificate_and_chosen_tools() {
@@ -7653,15 +7653,15 @@ fn the_mode_bar_offers_metadata_certificate_and_chosen_tools() {
         h.get_all_by_label(label).map(|n| n.rect()).find(|r| (r.center().y - row).abs() < 6.0).unwrap_or_else(|| panic!("{label} on the mode bar"))
     };
     let x = |h: &Harness<'static, PdfCraftApp>, label: &str| on_bar(h, label).center().x;
-    assert!(x(&h, "Edit") < x(&h, "Edit metadata") && x(&h, "Edit metadata") < x(&h, "Convert"));
-    assert!(x(&h, "E-Sign") < x(&h, "Use a certificate"));
+    assert!(x(&h, "E-Sign") < x(&h, "Edit metadata") && x(&h, "Edit metadata") < x(&h, "Use a certificate"));
     let row = h.get_all_by_label("All tools").map(|n| n.rect().center().y).fold(f32::MAX, f32::min);
     h.get_all_by_label("Edit metadata").find(|n| (n.rect().center().y - row).abs() < 6.0).unwrap().click();
     h.run_steps(2);
-    assert_eq!(h.state().dialog, Some(pdfcraft_ui_egui::Dialog::Properties(pdfcraft_ui_egui::PropsTab::Description)));
+    assert!(crate::support::dialog_open(&h), "Edit metadata opens the document properties");
+    h.get_by_role_and_label(Role::TextInput, "Title");
     h.key_press(Key::Escape);
     h.run_steps(2);
-    assert!(h.state().dialog.is_none());
+    assert!(!crate::support::dialog_open(&h));
     let row = h.get_all_by_label("All tools").map(|n| n.rect().center().y).fold(f32::MAX, f32::min);
     h.get_all_by_label("Use a certificate").find(|n| (n.rect().center().y - row).abs() < 6.0).unwrap().click();
     h.run_steps(2);
@@ -7683,12 +7683,12 @@ fn the_mode_bar_offers_metadata_certificate_and_chosen_tools() {
     h.run_steps(3);
     h.get_by_role_and_label(Role::CheckBox, "Use a certificate").click();
     h.run_steps(2);
-    assert!(h.state().bar_items.contains(&format!("tool:{}", tool.id)));
-    assert!(!h.state().bar_items.iter().any(|i| i == "certificate"));
-    let saved = h.state().persist();
-    let mut next = PdfCraftApp::new();
-    next.restore(&saved);
-    assert_eq!(next.bar_items, h.state().bar_items);
+    assert!(h.state().house.bar_items.contains(&format!("tool:{}", tool.id)));
+    assert!(!h.state().house.bar_items.iter().any(|i| i == "certificate"));
+    let saved = h.state().settings_snapshot();
+    let mut next = crate::control::new_app();
+    next.apply_settings(&saved);
+    assert_eq!(next.house.bar_items, h.state().house.bar_items);
 }
 
 /// Files dropped on the Pages panel go between the thumbnails under the pointer; dropped on the
@@ -7697,10 +7697,12 @@ fn the_mode_bar_offers_metadata_certificate_and_chosen_tools() {
 fn files_dropped_on_page_thumbnails_are_inserted_there() {
     let mut h = harness(3, |app| app.choose_right_panel(Some(pdfcraft_ui_egui::RightPanel::Pages)));
     h.run_steps(3);
-    let first = h.get_all_by_label("Page 1").map(|n| n.rect()).find(|r| r.width() < 300.0).expect("thumbnail of page 1");
-    // Over the lower half of the first thumbnail: between pages 1 and 2.
-    h.hover_at(first.center() + egui::vec2(0.0, first.height() * 0.3));
+    // Files held over the top half of page 2's thumbnail: between pages 1 and 2.
+    let thumb = panel_thumb_rect(&h, "Page 2");
+    h.hover_at(thumb.center() - egui::vec2(0.0, thumb.height() * 0.25));
     h.run_steps(2);
+    h.input_mut().hovered_files = vec![egui::HoveredFile { path: Some("extra.pdf".into()), mime: String::new() }];
+    h.step();
     assert_eq!(h.state().views[0].panel_gap, Some(1));
     drop_files(&mut h, vec![Dropped("extra.pdf", fixture(2))]);
     h.run_steps(4);
@@ -10032,14 +10034,17 @@ fn finish_publisher_file_sets_the_metadata_in_one_step() {
     use pdfcraft_engine::Edit;
     let mut h = harness(1, |app| {
         app.use_default_bar_items();
-        assert!(app.apply_edit(Edit::Batch {
-            label: "setup".into(),
-            edits: vec![
-                Edit::SetInfo { key: "Title".into(), value: "Um livro".into() },
-                Edit::SetInfo { key: "Creator".into(), value: "Adobe InDesign 19.0 (Windows)".into() },
-                Edit::SetInfo { key: "Producer".into(), value: "Adobe PDF Library 17.0".into() },
-            ],
-        }));
+        assert!(app.apply_edit(
+            &egui::Context::default(),
+            Edit::Batch {
+                label: "setup".into(),
+                edits: vec![
+                    Edit::SetInfo { key: "Title".into(), value: "Um livro".into() },
+                    Edit::SetInfo { key: "Creator".into(), value: "Adobe InDesign 19.0 (Windows)".into() },
+                    Edit::SetInfo { key: "Producer".into(), value: "Adobe PDF Library 17.0".into() },
+                ],
+            }
+        ));
     });
     let id = h.state().views[0].id;
     // The House tools button on the mode bar opens the group that holds the tool.
@@ -10049,20 +10054,20 @@ fn finish_publisher_file_sets_the_metadata_in_one_step() {
     h.run_steps(3);
     h.get_by_label("Finish publisher file").click();
     h.run_steps(3);
-    assert_eq!(h.state().dialog, Some(Dialog::FinishPublisher));
-    let d = &h.state().finish_draft;
+    assert_eq!(h.state().house.dialog, Some(pdfcraft_ui_egui::HouseDialog::FinishPublisher));
+    let d = &h.state().house.finish_draft;
     assert_eq!((d.title.as_str(), d.creator.as_str(), d.producer.as_str()), ("Um livro", "", ""), "no publisher's name comes pre-filled");
-    h.state_mut().finish_draft.creator = "Editora Exemplo".into();
+    h.state_mut().house.finish_draft.creator = "Editora Exemplo".into();
     h.get_by_label("Apply").click();
     h.run_steps(3);
     let info = |h: &Harness<'static, PdfCraftApp>, k: &str| h.state().session.get(id).unwrap().info_value(k);
     assert_eq!(info(&h, "Creator").as_deref(), Some("Editora Exemplo"));
     assert_eq!(info(&h, "Producer"), None, "no producer");
     assert_eq!(info(&h, "Title").as_deref(), Some("Um livro"), "the title is kept");
-    assert_eq!(h.state().finish_draft.language, "pt-BR", "the house's language comes pre-filled");
+    assert_eq!(h.state().house.finish_draft.language, "pt-BR", "the house's language comes pre-filled");
     assert_eq!(h.state().session.get(id).unwrap().initial_view().language.as_deref(), Some("pt-BR"), "the document language is set");
     // One undo brings back what the layout application wrote.
-    assert!(h.state_mut().execute("edit.undo"));
+    assert!(h.execute("edit.undo"));
     h.run_steps(2);
     assert_eq!(info(&h, "Creator").as_deref(), Some("Adobe InDesign 19.0 (Windows)"));
     assert_eq!(info(&h, "Producer").as_deref(), Some("Adobe PDF Library 17.0"));
@@ -10074,15 +10079,15 @@ fn finish_publisher_file_sets_the_metadata_in_one_step() {
 fn proof_for_the_author_marks_and_protects_in_one_step() {
     let mut h = harness(2, |_| {});
     let id = h.state().views[0].id;
-    assert!(h.state_mut().execute("house.proof"));
+    assert!(h.execute("house.proof"));
     h.run_steps(3);
-    assert_eq!(h.state().dialog, Some(Dialog::AuthorProof));
-    assert!(h.state().proof_draft.date.len() == 10, "today, DD/MM/YYYY: {}", h.state().proof_draft.date);
+    assert_eq!(h.state().house.dialog, Some(pdfcraft_ui_egui::HouseDialog::AuthorProof));
+    assert!(h.state().house.proof_draft.date.len() == 10, "today, DD/MM/YYYY: {}", h.state().house.proof_draft.date);
     let name = h.get_by_role_and_label(Role::TextInput, "Name");
     name.focus();
     name.type_text("Autora Exemplo");
     h.run_steps(2);
-    assert!(h.state().proof_draft.mark().starts_with("PROOF – Autora Exemplo – "), "{}", h.state().proof_draft.mark());
+    assert!(h.state().house.proof_draft.mark().starts_with("PROOF – Autora Exemplo – "), "{}", h.state().house.proof_draft.mark());
     h.get_by_label("Apply").click();
     h.run_steps(3);
     let doc = h.state().session.get(id).unwrap();
@@ -10092,7 +10097,7 @@ fn proof_for_the_author_marks_and_protects_in_one_step() {
     assert!(!bit(5) && !bit(4), "no copying, no changes");
     assert!(bit(6) && bit(3), "commenting and printing stay allowed");
     // One undo takes both away.
-    assert!(h.state_mut().execute("edit.undo"));
+    assert!(h.execute("edit.undo"));
     h.run_steps(2);
     let doc = h.state().session.get(id).unwrap();
     assert!(doc.security_summary().is_none() && !doc.marks().contains(&pdfcraft_engine::MarkKind::Watermark));
@@ -10102,12 +10107,12 @@ fn proof_for_the_author_marks_and_protects_in_one_step() {
 /// step; then the last page with the signature tool.
 #[test]
 fn initial_every_page_initials_all_but_the_last_in_one_step() {
-    let mut h = harness(3, |app| app.initials = Some(pdfcraft_ui_egui::fill_sign::SavedSig::Typed("BB".into())));
+    let mut h = harness(3, |app| app.initials = Some(craft::review::SavedSignature::Typed("BB".into())));
     let id = h.state().views[0].id;
     let before = h.state().session.get(id).unwrap().info.annotations.len();
-    assert!(h.state_mut().execute("house.initials"));
+    assert!(h.execute("house.initials"));
     h.run_steps(3);
-    assert_eq!(h.state().dialog, Some(Dialog::InitialEveryPage));
+    assert_eq!(h.state().house.dialog, Some(pdfcraft_ui_egui::HouseDialog::InitialEveryPage));
     h.get_by_label("Apply").click();
     h.run_steps(4);
     let doc = h.state().session.get(id).unwrap();
@@ -10120,8 +10125,8 @@ fn initial_every_page_initials_all_but_the_last_in_one_step() {
     let a = doc.info.annotations.iter().find(|a| a.page == 0).unwrap();
     let margin = 10.0 * 72.0 / 25.4;
     assert!((a.rect[2] - (200.0 - margin)).abs() < 1.0 && (a.rect[1] - margin).abs() < 1.0, "{:?}", a.rect);
-    assert_eq!(h.state().views[0].current, 2, "on to the last page to sign");
-    assert!(h.state_mut().execute("edit.undo"));
+    assert_eq!(h.state().views[0].current(), 2, "on to the last page to sign");
+    assert!(h.execute("edit.undo"));
     h.run_steps(2);
     assert_eq!(h.state().session.get(id).unwrap().info.annotations.len(), before, "one undo takes them all away");
 }
@@ -10129,25 +10134,23 @@ fn initial_every_page_initials_all_but_the_last_in_one_step() {
 /// Initials kept as a picture or drawn by hand go on every page too, as typed ones do.
 #[test]
 fn initial_every_page_takes_picture_and_drawn_initials() {
-    use pdfcraft_ui_egui::fill_sign::SavedSig;
+    use craft::review::SavedSignature;
     let picture = {
         let image = image::RgbaImage::from_fn(60, 30, |x, y| if (x + y) % 7 < 3 { image::Rgba([0, 0, 0, 255]) } else { image::Rgba([0, 0, 0, 0]) });
-        let mut png = std::io::Cursor::new(Vec::new());
-        image.write_to(&mut png, image::ImageFormat::Png).unwrap();
-        SavedSig::Image(pdfcraft_engine::SignatureImage::from_bytes(png.get_ref()).unwrap())
+        SavedSignature::Image(craft::review::SignatureImage::new(60, 30, image.into_raw()))
     };
-    let drawn = SavedSig::Drawn(vec![vec![[0.0, 0.0], [1.0, 0.4], [0.3, 1.0]]]);
+    let drawn = SavedSignature::Drawn(vec![vec![[0.0, 0.0], [1.0, 0.4], [0.3, 1.0]]]);
     for (name, initials) in [("picture", picture), ("drawn", drawn)] {
         let mut h = harness(3, move |app| app.initials = Some(initials));
         let id = h.state().views[0].id;
-        assert!(h.state_mut().execute("house.initials"));
+        assert!(h.execute("house.initials"));
         h.run_steps(3);
         h.get_by_label("Apply").click();
         h.run_steps(4);
         let doc = h.state().session.get(id).unwrap();
         let mut pages: Vec<usize> = doc.info.annotations.iter().map(|a| a.page).collect();
         pages.sort_unstable();
-        assert_eq!(pages, [0, 1], "{name} initials on every page but the last; said: {:?}", h.state().toast.as_ref().map(|t| t.0.clone()));
+        assert_eq!(pages, [0, 1], "{name} initials on every page but the last; said: {:?}", crate::support::shown_notice(&h));
     }
 }
 
@@ -10155,9 +10158,9 @@ fn initial_every_page_takes_picture_and_drawn_initials() {
 /// what to untick instead of only greying Apply, and unticked, the page is initialled.
 #[test]
 fn initial_every_page_says_why_a_one_page_document_has_nothing_to_initial() {
-    let mut h = harness(1, |app| app.initials = Some(pdfcraft_ui_egui::fill_sign::SavedSig::Typed("BB".into())));
+    let mut h = harness(1, |app| app.initials = Some(craft::review::SavedSignature::Typed("BB".into())));
     let id = h.state().views[0].id;
-    assert!(h.state_mut().execute("house.initials"));
+    assert!(h.execute("house.initials"));
     h.run_steps(3);
     h.get_by_label_contains("This document has one page");
     h.get_by_label("Leave out the last page").click();
@@ -10176,11 +10179,11 @@ fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
     use pdfcraft_ui_egui::drm_social::{DEFAULT_COLOR, DEFAULT_TEXT_COLOR, DrmStyle};
     let mut h = harness(2, |_| {});
     let id = h.state().views[0].id;
-    assert!(h.state_mut().execute("house.drm_social"));
+    assert!(h.execute("house.drm_social"));
     h.run_steps(3);
     let (line, across, title, text) = ([0.0, 0.2, 0.6], [0.5, 0.5, 0.5], [0.1, 0.4, 0.1], [0.0, 0.0, 0.3]);
     {
-        let d = &mut h.state_mut().drm_draft;
+        let d = &mut h.state_mut().house.drm_draft;
         assert_eq!(
             (d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color),
             (DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_TEXT_COLOR)
@@ -10191,7 +10194,7 @@ fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
     }
     let edit = {
         let app = h.state();
-        app.drm_draft.edit(&app.session.get(id).unwrap().info, "password").expect("a copy to make")
+        app.house.drm_draft.edit(&app.session.get(id).unwrap().info, "password").expect("a copy to make")
     };
     let Edit::Batch { edits, .. } = edit else { panic!("one step") };
     let texts: Vec<[f64; 3]> = edits.iter().filter_map(|e| if let Edit::AddText { text, .. } = e { Some(text.color) } else { None }).collect();
@@ -10203,17 +10206,17 @@ fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
         edits.iter().filter_map(|e| if let Edit::AddHeaderFooter { settings, .. } = e { Some(settings.color) } else { None }).collect();
     assert_eq!(lines, [line], "the header and footer line");
     // What a copy made with it leaves for the next one, here and after a restart.
-    let style = DrmStyle::of(&h.state().drm_draft);
-    h.state_mut().drm_style = Some(style.clone());
-    h.state_mut().dialog = None;
+    let style = DrmStyle::of(&h.state().house.drm_draft);
+    h.state_mut().house.drm_style = Some(style.clone());
+    h.state_mut().house.dialog = None;
     h.run_steps(2);
-    let saved = h.state().persist();
-    let mut again = PdfCraftApp::new();
-    again.restore(&saved);
-    assert_eq!(again.drm_style, Some(style));
-    assert!(h.state_mut().execute("house.drm_social"));
+    let saved = h.state().settings_snapshot();
+    let mut again = crate::control::new_app();
+    again.apply_settings(&saved);
+    assert_eq!(again.house.drm_style, Some(style));
+    assert!(h.execute("house.drm_social"));
     h.run_steps(3);
-    let d = &h.state().drm_draft;
+    let d = &h.state().house.drm_draft;
     assert_eq!((d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color), (line, across, title, text));
     assert!(d.in_header && !d.allow_printing, "the marks and the printing choice too");
     assert!(d.name.is_empty(), "never the licensee");
@@ -10224,13 +10227,13 @@ fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
 #[test]
 fn read_aloud_says_where_it_needs_windows_voices() {
     let mut h = harness(2, |_| {});
-    assert!(h.state_mut().execute("view.read_aloud"));
+    assert!(h.execute("view.read_aloud"));
     h.run_steps(2);
     if cfg!(windows) {
         return;
     }
-    assert!(h.state().reading.is_none());
-    assert_eq!(h.state().toast.as_ref().map(|t| t.0.as_str()), Some("Read aloud uses the voices of Windows."));
+    assert!(h.state().house.reading.is_none());
+    assert_eq!(crate::support::shown_notice(&h).as_deref(), Some("Read aloud uses the voices of Windows."));
     assert!(h.state().views[0].read_page.is_none() && h.state().views[0].read_word.is_none());
 }
 
@@ -10239,20 +10242,20 @@ fn read_aloud_says_where_it_needs_windows_voices() {
 fn split_book_spreads_turns_a_spread_into_two_pages() {
     use pdfcraft_engine::Edit;
     let mut h = harness(1, |app| {
-        app.run_inline = true;
+        app.house.run_inline = true;
         // The fixture's 200 × 300 page shown turned: a 300 × 200 spread.
-        assert!(app.apply_edit(Edit::RotatePages { pages: vec![0], degrees: 90 }));
+        assert!(app.apply_edit(&egui::Context::default(), Edit::RotatePages { pages: vec![0], degrees: 90 }));
     });
     let id = h.state().views[0].id;
-    assert!(h.state_mut().execute("page.split_spreads"));
+    assert!(h.execute("page.split_spreads"));
     h.run_steps(3);
-    assert_eq!(h.state().dialog, Some(Dialog::SplitSpreads));
+    assert_eq!(h.state().house.dialog, Some(pdfcraft_ui_egui::HouseDialog::SplitSpreads));
     h.get_by_role_and_label(Role::Button, "Split").click();
     h.run_steps(4);
     let pages = h.state().session.get(id).unwrap().info.pages.clone();
     assert_eq!(pages.len(), 2, "the spread became two pages");
     assert!(pages.iter().all(|p| (p.width - 150.0).abs() < 1.0 && (p.height - 200.0).abs() < 1.0), "{pages:?}");
-    assert!(h.state_mut().execute("edit.undo"));
+    assert!(h.execute("edit.undo"));
     h.run_steps(2);
     assert_eq!(h.state().session.get(id).unwrap().info.pages.len(), 1, "one undo puts the spread back");
 }
@@ -10281,10 +10284,10 @@ fn the_assistant_sends_the_page_and_shows_the_streamed_answer() {
         Ok(200)
     });
     let mut h = harness(2, move |app| {
-        app.ai_transport = Some(transport);
-        app.assistant.settings.keys[0] = "test-key".into();
+        app.house.ai_transport = Some(transport);
+        app.house.assistant.settings.keys[0] = "test-key".into();
     });
-    assert!(h.state_mut().execute("view.assistant"));
+    assert!(h.execute("view.assistant"));
     h.run_steps(3);
     let input = h.get_by_role_and_label(Role::MultilineTextInput, "Your question");
     input.focus();
@@ -10293,7 +10296,7 @@ fn the_assistant_sends_the_page_and_shows_the_streamed_answer() {
     h.get_by_role_and_label(Role::Button, "Send").click();
     for _ in 0..200 {
         h.run_steps(1);
-        if !h.state().assistant.busy() {
+        if !h.state().house.assistant.busy() {
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
@@ -10305,10 +10308,10 @@ fn the_assistant_sends_the_page_and_shows_the_streamed_answer() {
     assert!(system.contains("=== Page 1 ===\nPage 1"), "the page's text goes out: {system}");
     assert!(!system.contains("Page 2"), "only the current page: {system}");
     assert_eq!(body["messages"][0]["content"], "O que diz esta página?");
-    let turns = &h.state().assistant.turns;
+    let turns = &h.state().house.assistant.turns;
     assert_eq!(turns.len(), 2);
     assert_eq!(turns[1].text, "A página diz Page 1 (p. 1).");
-    assert!(h.state().assistant.status.is_none(), "{:?}", h.state().assistant.status);
+    assert!(h.state().house.assistant.status.is_none(), "{:?}", h.state().house.assistant.status);
 }
 
 /// House tools ▸ DRM Social: one step marks every page with the licensee's name, a footer and an
@@ -10320,16 +10323,18 @@ fn drm_social_makes_a_licensed_copy_and_keeps_its_password_beside_it() {
     std::fs::create_dir_all(&dir).unwrap();
     let dest = dir.join("Manual.pdf");
     let dest_text = dest.to_string_lossy().into_owned();
-    let mut h = harness(2, move |app| app.save_override = Some(dest_text.clone()));
+    let _ = dest_text;
+    queue_save(&dest);
+    let mut h = harness(2, |_| {});
     let id = h.state().views[0].id;
-    assert!(h.state_mut().execute("house.drm_social"));
+    assert!(h.execute("house.drm_social"));
     h.run_steps(3);
-    assert_eq!(h.state().dialog, Some(Dialog::DrmSocial));
+    assert_eq!(h.state().house.dialog, Some(pdfcraft_ui_egui::HouseDialog::DrmSocial));
     let name = h.get_by_role_and_label(Role::TextInput, "Licensed to");
     name.focus();
     name.type_text("Leitora Exemplo");
     h.run_steps(2);
-    assert!(h.state().drm_draft.footer().starts_with("Licensed to Leitora Exemplo · "), "{}", h.state().drm_draft.footer());
+    assert!(h.state().house.drm_draft.footer().starts_with("Licensed to Leitora Exemplo · "), "{}", h.state().house.drm_draft.footer());
     h.get_by_label("Create licensed copy…").click();
     h.run_steps(4);
     let doc = h.state().session.get(id).unwrap();
@@ -10349,8 +10354,8 @@ fn drm_social_makes_a_licensed_copy_and_keeps_its_password_beside_it() {
     assert_eq!(doc.path.as_deref(), Some(dest.to_string_lossy().as_ref()), "saved where chosen");
     let password = std::fs::read_to_string(dir.join("Manual_DRM_social_senha.txt")).expect("the password is beside the copy");
     assert_eq!(password.chars().count(), 8, "only the password, without a line break: {password:?}");
-    assert_eq!(password, h.state().drm_draft.password, "the password shown in the dialog is the one kept");
-    assert_eq!(h.state().drm_password.as_ref().map(|p| p.password.as_str()), Some(password.as_str()));
+    assert_eq!(password, h.state().house.drm_draft.password, "the password shown in the dialog is the one kept");
+    assert_eq!(h.state().house.drm_password.as_ref().map(|p| p.password.as_str()), Some(password.as_str()));
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -10380,17 +10385,17 @@ fn drm_social_footer_clears_a_letterhead_bar() {
     pdf.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{x}\n%%EOF\n", objs.len() + 1).as_bytes());
     let dir = std::env::temp_dir().join(format!("pdfcraft-drm-bar-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let dest = dir.join("Timbrado.pdf").to_string_lossy().into_owned();
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.save_override = Some(dest.clone());
-        app.open_bytes("timbrado.pdf", None, pdf.clone()).expect("opens");
+    queue_save(&dir.join("Timbrado.pdf"));
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(move |cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = scripted_app();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
+        app.open_bytes(&egui::Context::default(), "timbrado.pdf", None, pdf.clone()).expect("opens");
         app
     });
     h.run_steps(3);
     let id = h.state().views[0].id;
-    assert!(h.state_mut().execute("house.drm_social"));
+    assert!(h.execute("house.drm_social"));
     h.run_steps(3);
     let name = h.get_by_role_and_label(Role::TextInput, "Licensed to");
     name.focus();
@@ -10398,7 +10403,7 @@ fn drm_social_footer_clears_a_letterhead_bar() {
     h.run_steps(2);
     h.get_by_label("Create licensed copy…").click();
     h.run_steps(4);
-    let bottom = h.state().drm_draft.footer_bottom.expect("measured");
+    let bottom = h.state().house.drm_draft.footer_bottom.expect("measured");
     assert!((54.0..=56.0).contains(&bottom), "just above the bar: {bottom}");
     let doc = h.state().session.get(id).unwrap();
     // The footer line, not the name across the page (a tall, turned box).
@@ -10417,12 +10422,12 @@ fn drm_social_footer_clears_a_letterhead_bar() {
 fn drm_social_marks_as_chosen_and_can_refuse_printing() {
     let dir = std::env::temp_dir().join(format!("pdfcraft-drm-choice-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
-    let dest = dir.join("Roteiro.pdf").to_string_lossy().into_owned();
-    let mut h = harness(1, move |app| app.save_override = Some(dest.clone()));
+    queue_save(&dir.join("Roteiro.pdf"));
+    let mut h = harness(1, |_| {});
     let id = h.state().views[0].id;
-    assert!(h.state_mut().execute("house.drm_social"));
+    assert!(h.execute("house.drm_social"));
     h.run_steps(3);
-    let d = &h.state().drm_draft;
+    let d = &h.state().house.drm_draft;
     assert!(d.in_footer && d.diagonal && !d.in_header && d.allow_printing, "footer, diagonal and printing unless changed");
     let name = h.get_by_role_and_label(Role::TextInput, "Licensed to");
     name.focus();
@@ -10432,7 +10437,7 @@ fn drm_social_marks_as_chosen_and_can_refuse_printing() {
         h.get_by_role_and_label(Role::CheckBox, label).click();
         h.run_steps(1);
     }
-    let d = &h.state().drm_draft;
+    let d = &h.state().house.drm_draft;
     assert!(d.in_header && !d.in_footer && !d.diagonal && !d.allow_printing);
     h.get_by_label("Create licensed copy…").click();
     h.run_steps(4);
@@ -10500,24 +10505,25 @@ fn book_with_contents() -> Vec<u8> {
 /// numbering the others agree on.
 #[test]
 fn table_of_contents_becomes_links_and_bookmarks() {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.open_bytes("book.pdf", None, book_with_contents()).expect("opens");
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| {
+        crate::support::install_runtime(&cc.egui_ctx);
+        let mut app = scripted_app();
+        app.set_option(&egui::Context::default(), "language", "en").unwrap();
+        app.open_bytes(&egui::Context::default(), "book.pdf", None, book_with_contents()).expect("opens");
         app
     });
     h.run_steps(4);
-    h.state_mut().views[0].current = 1;
-    assert!(h.state_mut().execute("house.toc_links"));
+    h.state_mut().views[0].go_to_page(1);
+    assert!(h.execute("house.toc_links"));
     h.run_steps(3);
-    assert_eq!(h.state().dialog, Some(Dialog::TocLinks));
-    let scan = h.state().toc_draft.scan.clone().expect("read");
+    assert_eq!(h.state().house.dialog, Some(pdfcraft_ui_egui::HouseDialog::TocLinks));
+    let scan = h.state().house.toc_draft.scan.clone().expect("read");
     let found: Vec<(&str, usize, Option<usize>)> = scan.entries.iter().map(|e| (e.title.as_str(), e.level, e.target)).collect();
     assert_eq!(
         found,
         [("Introduction", 0, Some(2)), ("Chapter one: the river", 0, Some(4)), ("The bridge over it", 1, Some(5)), ("Notes", 0, Some(7))]
     );
-    assert_eq!(h.state().toc_draft.page_one, "3", "the book's page 1 is the file's page 3");
+    assert_eq!(h.state().house.toc_draft.page_one, "3", "the book's page 1 is the file's page 3");
     h.get_by_label("Apply").click();
     h.run_steps(4);
     let id = h.state().views[0].id;

@@ -637,17 +637,14 @@ fn a_kept_default_appearance_starts_every_signature() {
     let p12 = concat!(env!("CARGO_MANIFEST_DIR"), "/../sign/tests/data/ec-p256.p12");
     let cert = pdfcraft_engine::sign::pkcs12::open(&std::fs::read(p12).unwrap(), "test").unwrap().certificate;
     let sign_as = |h: &mut Harness<'static, PdfCraftApp>| {
-        h.state_mut().start_signing(0, Some([20.0, 110.0, 280.0, 140.0]), None, None);
+        let ctx_h = h.ctx.clone();
+        h.state_mut().start_signing(&ctx_h, 0, Some([20.0, 110.0, 280.0, 140.0]), None, None);
         let entry = h.state_mut().add_digital_id(p12, &cert);
         let d = h.state_mut().sign_draft.as_mut().unwrap();
         (d.selected, d.step, d.password) = (Some(entry), SignStep::SignAs, "test".into());
         h.run_steps(2);
     };
-    let image = {
-        let mut png = std::io::Cursor::new(Vec::new());
-        image::RgbaImage::from_pixel(60, 20, image::Rgba([0, 0, 120, 255])).write_to(&mut png, image::ImageFormat::Png).unwrap();
-        pdfcraft_engine::SignatureImage::from_bytes(png.get_ref()).unwrap()
-    };
+    let image = { craft::review::SignatureImage::new(60, 20, image::RgbaImage::from_pixel(60, 20, image::Rgba([0, 0, 120, 255])).into_raw()) };
     sign_as(&mut h);
     assert!(h.query_by_label("Forget my default").is_none(), "no default yet");
     // The picture, without the date: kept as the default.
@@ -660,7 +657,7 @@ fn a_kept_default_appearance_starts_every_signature() {
     h.run_steps(2);
     h.get_by_label("Keep as my default").click();
     h.run_steps(3);
-    let kept = h.state().sign_default.clone().expect("kept");
+    let kept = h.state().house.sign_default.clone().expect("kept");
     assert!(kept.graphic == SignGraphic::Image(image.clone()) && !kept.date && kept.name);
     h.get_by_label("This is your default appearance.");
     h.get_by_label("Cancel").click();
@@ -673,15 +670,15 @@ fn a_kept_default_appearance_starts_every_signature() {
     h.get_by_label("Cancel").click();
     h.run_steps(2);
     // It is in the settings, so it is there after a restart.
-    let saved = h.state().persist();
-    let mut again = PdfCraftApp::new();
-    again.restore(&saved);
-    assert_eq!(again.sign_default, Some(kept));
+    let saved = h.state().settings_snapshot();
+    let mut again = crate::control::new_app();
+    again.apply_settings(&saved);
+    assert_eq!(again.house.sign_default, Some(kept));
     // Forgotten, signatures start as they last were.
     sign_as(&mut h);
     h.get_by_label("Forget my default").click();
     h.run_steps(3);
-    assert_eq!(h.state().sign_default, None);
+    assert_eq!(h.state().house.sign_default, None);
     h.get_by_label("Cancel").click();
     h.run_steps(2);
     sign_as(&mut h);

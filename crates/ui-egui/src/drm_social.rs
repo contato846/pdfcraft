@@ -15,8 +15,8 @@ use pdfcraft_engine::{AddedText, Changes, Edit, HeaderFooter, Printing, Protecti
 use pdfcraft_render::DocInfo;
 
 use crate::PdfCraftApp;
-use crate::house_ui::Tokens;
 use crate::house_ui as widgets;
+use crate::house_ui::Tokens;
 
 /// The DRM Social dialog.
 #[derive(Clone, Debug, PartialEq)]
@@ -421,7 +421,8 @@ impl PdfCraftApp {
         if self.house.drm_draft.code.trim().is_empty() {
             self.house.drm_draft.code = code_for(&self.house.drm_draft.name);
         }
-        let password = if self.house.drm_draft.password.trim().is_empty() { random_password() } else { self.house.drm_draft.password.trim().to_owned() };
+        let password =
+            if self.house.drm_draft.password.trim().is_empty() { random_password() } else { self.house.drm_draft.password.trim().to_owned() };
         self.place_drm_lines(id);
         let Some(edit) = self.session.get(id).and_then(|doc| self.house.drm_draft.edit(&doc.info, &password)) else { return };
         if !self.apply_edit(ctx, edit) {

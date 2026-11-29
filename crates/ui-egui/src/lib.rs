@@ -56,14 +56,15 @@ pub mod drm_social;
 pub mod house;
 pub mod house_fonts;
 mod house_state;
+pub use house_state::{House, HouseDialog};
+mod dialogs;
 pub mod house_ui;
-#[path = "house_updates.rs"]
-pub mod updates;
 pub mod read_aloud;
 pub mod rulers;
 mod spreads_ui;
 pub mod toc_ui;
-mod dialogs;
+#[path = "house_updates.rs"]
+pub mod updates;
 pub use edit_text_ui::{CropMode, ImageSelection};
 mod editing;
 mod home;

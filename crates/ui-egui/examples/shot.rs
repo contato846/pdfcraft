@@ -81,6 +81,11 @@ fn main() -> Result<(), String> {
         }
     }
     let mut harness = Harness::builder().with_size(size).with_pixels_per_point(scale).build_eframe(move |cc| {
+        // The framework runtime, as the app's window installs it, with a system that opens no OS windows.
+        let spec = craft::ui::InstallSpec::new(craft::host::target::ShellInfo::default(), std::sync::Arc::new(craft::window::system::NoWindows));
+        if let Err(e) = craft::ui::shell::embed::install(&cc.egui_ctx, spec, &pdfcraft_ui_egui::fonts::ui_fonts(pdfcraft_ui_egui::i18n::Lang::EN)) {
+            eprintln!("shot: the runtime could not be installed: {e}");
+        }
         let mut app = PdfCraftApp::new(&cc.egui_ctx);
         // The mode bar as the desktop app starts it.
         app.use_default_bar_items();

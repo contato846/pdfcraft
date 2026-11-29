@@ -38,6 +38,13 @@ pub struct House {
     pub(crate) updates: updates::Updates,
     /// Extra items on the mode bar: `house`, `metadata`, `certificate` or `tool:<group id>`.
     pub bar_items: Vec<String>,
+    /// The window as this build's desktop app starts it: its own mode bar, and the original's community
+    /// card and button left to the Help menu.
+    pub own_chrome: bool,
+    /// Where the mode bar's chooser is open (a right-click on the bar).
+    pub(crate) bar_menu: Option<egui::Pos2>,
+    /// How far the floating toolbar stands aside for the left ruler.
+    pub(crate) toolbar_shift: f32,
     /// Sign as ▸ Keep as my default.
     pub sign_default: Option<sign_ui::SignDefault>,
     pub finish_draft: house::FinishDraft,
@@ -79,8 +86,9 @@ pub(crate) fn command(app: &mut PdfCraftApp, id: &str) -> Option<bool> {
         "view.assistant" => app.toggle_assistant(),
         "view.rulers" => app.toggle_rulers(),
         "view.rulers.help" => app.show_rulers_help(),
-        // This fork updates itself from its own releases, never from the original's.
-        "help.check_updates" => app.house_check_for_updates(),
+        // This fork updates itself from its own releases, never from the original's: wherever it was given where
+        // to ask (the desktop app), the check is this build's.
+        "help.check_updates" if app.house.update_source.is_some() => app.house_check_for_updates(),
         _ => return None,
     }
     Some(true)
@@ -94,8 +102,6 @@ pub(crate) fn frame(app: &mut PdfCraftApp, ctx: &egui::Context) {
     app.poll_spreads(ctx);
     app.poll_assistant();
     crate::house_fonts::keep(app);
-    // The original's community card is not this build's to show.
-    app.community_card_closed = true;
     let open: Vec<pdfcraft_engine::DocId> = app.views.iter().map(|v| v.id).collect();
     app.house.rulers.keep_only(&open);
 }
@@ -128,8 +134,11 @@ pub(crate) fn windows(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             (confirmed, closed) = (ok, ok || cancel);
         }
         HouseDialog::TocLinks => {
-            let labels: Vec<String> =
-                app.active_ids().and_then(|(_, id)| app.session.get(id)).map(|d| d.info.pages.iter().map(|p| p.label.clone()).collect()).unwrap_or_default();
+            let labels: Vec<String> = app
+                .active_ids()
+                .and_then(|(_, id)| app.session.get(id))
+                .map(|d| d.info.pages.iter().map(|p| p.label.clone()).collect())
+                .unwrap_or_default();
             match toc_ui::toc_body(ui, &mut app.house.toc_draft, &t, &labels) {
                 Some(toc_ui::TocAction::Rescan) => app.scan_toc(),
                 Some(toc_ui::TocAction::Apply) => (confirmed, closed) = (true, true),
@@ -213,7 +222,7 @@ pub(crate) fn settings_text(app: &PdfCraftApp) -> String {
         "assistant": h.assistant.settings.to_json(),
         "drm_style": serde_json::to_value(&h.drm_style).unwrap_or(serde_json::Value::Null),
         "sign_default": serde_json::to_value(&h.sign_default).unwrap_or(serde_json::Value::Null),
-        "rulers": { "on": h.rulers.on, "help_seen": h.rulers.help_seen },
+        "rulers": { "on": h.rulers.on, "help_seen": h.rulers.help_seen, "toolbar_shift": h.toolbar_shift },
         "read_aloud": { "voice": h.read_prefs.voice, "rate": h.read_prefs.rate },
     })
     .to_string()
@@ -240,6 +249,10 @@ pub(crate) fn apply_settings_text(app: &mut PdfCraftApp, text: &str) {
     app.house.drm_style = serde_json::from_value(v["drm_style"].clone()).ok().flatten();
     if let Some(on) = v["rulers"]["on"].as_bool() {
         app.house.rulers.on = on;
+    }
+    // The saved arrangement already has the toolbar standing this far aside.
+    if let Some(shift) = v["rulers"]["toolbar_shift"].as_f64().filter(|s| s.is_finite() && (0.0..=64.0).contains(s)) {
+        app.house.toolbar_shift = shift as f32;
     }
     if let Some(seen) = v["rulers"]["help_seen"].as_bool() {
         app.house.rulers.help_seen = seen;
@@ -305,4 +318,54 @@ pub(crate) fn option(app: &mut PdfCraftApp, ctx: &egui::Context, key: &str, valu
         }
         _ => return None,
     })
+}
+
+/// The mode bar's chooser: a right-click on the bar opens it, and it ticks the tools and controls
+/// the bar shows. A choice closes it, as a menu item does.
+pub(crate) fn bar_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui, bar: egui::Rect) {
+    let ctx = ui.ctx().clone();
+    let pointer = ctx.input(|i| i.pointer.interact_pos());
+    if ctx.input(|i| i.pointer.secondary_clicked()) && pointer.is_some_and(|p| bar.contains(p)) {
+        app.house.bar_menu = pointer;
+        return;
+    }
+    let Some(at) = app.house.bar_menu else { return };
+    let mut close = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+    let shown = egui::Area::new(egui::Id::unique("house-bar-menu")).order(egui::Order::Foreground).fixed_pos(at).show(&ctx, |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.set_min_width(240.0);
+            ui.label(egui::RichText::new(tl!("Add tools and controls")).strong());
+            ui.separator();
+            let mut toggle = |ui: &mut egui::Ui, id: String, label: &str| {
+                let mut on = app.house.bar_items.contains(&id);
+                if crate::house_ui::checkbox(ui, &mut on, tl!(label)) {
+                    if on {
+                        app.house.bar_items.push(id);
+                    } else {
+                        app.house.bar_items.retain(|i| *i != id);
+                    }
+                    close = true;
+                }
+            };
+            for (id, label) in crate::chrome::BAR_EXTRAS {
+                toggle(ui, id.to_owned(), label);
+            }
+            ui.separator();
+            egui::ScrollArea::vertical().max_height(360.0).show(ui, |ui| {
+                for g in pdfcraft_engine::catalog::TOOL_GROUPS.iter().filter(|g| g.id != "certificate" && g.id != "house") {
+                    toggle(ui, format!("tool:{}", g.id), g.label);
+                }
+            });
+            ui.separator();
+            if crate::house_ui::button(ui, tl!("Reset to default"), false).clicked() {
+                app.use_default_bar_items();
+                close = true;
+            }
+        });
+    });
+    // A press anywhere else puts it away.
+    let outside = ctx.input(|i| i.pointer.any_pressed()) && pointer.is_some_and(|p| !shown.response.rect.contains(p));
+    if close || outside {
+        app.house.bar_menu = None;
+    }
 }

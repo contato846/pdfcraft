@@ -157,6 +157,17 @@ pub(crate) fn shown(app: &PdfCraftApp, index: usize) -> bool {
 }
 
 /// What is left of `full` for the pages once the rulers have their strips.
+/// The room the top ruler takes above the active document's pages (none while the rulers are hidden).
+pub(crate) fn top_inset(app: &PdfCraftApp) -> f32 {
+    if app.active.is_some_and(|i| shown(app, i)) { THICK } else { 0.0 }
+}
+
+/// How far the floating toolbar stands aside for the left ruler: by the ruler's width whenever the rulers are on,
+/// with or without a document, so the saved arrangement and the saved choice always agree.
+pub(crate) fn side_shift(app: &PdfCraftApp) -> f32 {
+    if app.house.rulers.on { THICK } else { 0.0 }
+}
+
 pub(crate) fn body(full: Rect) -> Rect {
     Rect::from_min_max(pos2((full.min.x + THICK).min(full.max.x), (full.min.y + THICK).min(full.max.y)), full.max)
 }

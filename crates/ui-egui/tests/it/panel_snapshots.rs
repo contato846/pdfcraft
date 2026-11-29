@@ -191,8 +191,6 @@ fn open(p: RightPanel) -> (Harness<'static, PdfCraftApp>, &'static str) {
         RightPanel::Attachments => "attachments",
         RightPanel::Signatures => "signatures",
         RightPanel::Tags => "tags",
-        // This build's AI panel: not in ALL, no snapshot (its look follows the chosen provider).
-        RightPanel::Assistant => "assistant",
         RightPanel::Accessibility => {
             let mut h = harness("none");
             assert!(h.execute("a11y.check"));

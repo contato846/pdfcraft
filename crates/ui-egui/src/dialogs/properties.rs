@@ -357,14 +357,17 @@ impl PdfCraftApp {
     }
 
     fn description_rows(&self, doc: &Document) -> Vec<PropertyRow> {
-        let i = &doc.info;
         let mut rows = vec![value("File", doc.name.clone())];
         for key in crate::properties_session::INFO_KEYS {
             let lines = matches!(key, "Subject" | "Keywords").then_some(1);
-            rows.push(text_row(&description_key(key), key, lines));
+            // The application and the producer are edited like the title, under the names the dialog shows them by.
+            let label = match key {
+                "Creator" => "Application",
+                "Producer" => "PDF producer",
+                other => other,
+            };
+            rows.push(text_row(&description_key(key), label, lines));
         }
-        rows.push(value("Application", i.creator.clone().unwrap_or_default()));
-        rows.push(value("PDF producer", i.producer.clone().unwrap_or_default()));
         rows
     }
 

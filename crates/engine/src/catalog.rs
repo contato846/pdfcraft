@@ -77,7 +77,7 @@ pub static TOOL_GROUPS: &[ToolGroup] = &[
     ToolGroup {
         id: "house",
         label: "House tools",
-        icon: "house",
+        icon: "home",
         hue: ORANGE,
         badge: None,
         availability: Ready,

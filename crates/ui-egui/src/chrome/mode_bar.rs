@@ -6,7 +6,7 @@ use craft::behavior::{DisplayOrder, IconId, ItemSource, SelectionChange};
 use craft::keymap::CommandRef;
 use craft::menu::Target;
 use craft::ui::bars::{Bar, BarKind};
-use craft::ui::buttons::{Button, IconButton};
+use craft::ui::buttons::{Button, CommandSearch, IconButton};
 use craft::ui::contract::{Bind, CollectionEvent, Props as _, Show as _, ShowCollection as _, ShowContainer as _};
 use craft::ui::layout_components::Row;
 use craft::ui::menu::HelpEntry;
@@ -59,18 +59,24 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
         // The document may hide the tools (`crate::viewer_prefs`): the mode strip, the buttons and the search.
         let shown = MODES.iter().position(|(mode, _)| *mode == app.mode);
         let bar_items = app.house.bar_items.clone();
+        let own_chrome = app.house.own_chrome;
         Bar::new(tl!("Modes"), BarKind::Tool)
             .trailing(|ui, _| {
-                if hidden.toolbar {
+                // In this build's own window the document buttons and the search are on the title bar, so the
+                // bar's room goes to the workspaces and the items chosen for it.
+                if hidden.toolbar || own_chrome {
                     return;
                 }
-                // This build keeps the document buttons and the search on the title bar, so the bar's room goes
-                // to the workspaces and the items chosen for it: Edit metadata, Use a certificate, tool groups.
-                let _ = (compact_search, document_buttons);
-                for item in bar_items.iter().filter(|i| i.as_str() != "house") {
-                    if let Some((label, command)) = crate::chrome::bar_item_target(item) {
-                        Button::command(command).label(tl!(label)).variant(craft::theme::Variant::GHOST).show(ui);
-                    }
+                if compact_search {
+                    IconButton::command(IconId::new("search"), "view.palette").label(tl!("Find tools and commands")).show(ui);
+                } else {
+                    CommandSearch::new("view.palette", tl!("Find tools and commands")).show(ui);
+                }
+                // Production puts the search first and the document buttons at the right edge.
+                if document_buttons {
+                    IconButton::command(IconId::new("info"), "file.properties").show(ui);
+                    IconButton::command(IconId::new("save"), "file.save").show(ui);
+                    IconButton::command(IconId::new("printer"), "print.dialog").show(ui);
                 }
             })
             .show(ui, |ui, _| {
@@ -97,8 +103,17 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                         app.switch_mode(ui.ctx(), *mode, true);
                     }
                 }
+                // The items chosen for the bar follow the workspaces: Edit metadata, Use a certificate, tool groups.
+                for item in bar_items.iter().filter(|i| i.as_str() != "house") {
+                    if let Some((label, command)) = crate::chrome::bar_item_target(item) {
+                        Button::command(command).label(tl!(label)).variant(craft::theme::Variant::GHOST).show(ui);
+                    }
+                }
             });
     });
+    // A right-click on the bar chooses what it shows.
+    let bar = ui.min_rect();
+    crate::house_state::bar_menu(app, ui, bar);
     if app.palette_open {
         let ctx = ui.ctx().clone();
         let entries = palette_entries(app, &ctx);

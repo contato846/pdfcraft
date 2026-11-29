@@ -591,6 +591,11 @@ pub(crate) fn panel(command: &CommandRef) -> Option<RightPanel> {
     PANELS.iter().find(|(_, n, _)| *n == name).map(|(p, ..)| *p)
 }
 
+/// Whether a group other than this build's own lists `id`.
+fn listed_elsewhere(id: &str) -> bool {
+    TOOL_GROUPS.iter().filter(|g| g.id != "house").flat_map(|g| g.sections).flat_map(|s| s.items).any(|t| t.command == id || t.actions.contains(&id))
+}
+
 #[cfg(test)]
 mod tests {
     use craft::menu::Builtin;
@@ -671,9 +676,4 @@ mod tests {
         assert!(bar.find(&CommandRef::new(NO_RECENT)).is_some(), "an empty list shows a placeholder");
         assert!(bar.find(&CommandRef::new("file.clear_recent")).is_none());
     }
-}
-
-/// Whether a group other than this build's own lists `id`.
-fn listed_elsewhere(id: &str) -> bool {
-    TOOL_GROUPS.iter().filter(|g| g.id != "house").flat_map(|g| g.sections).flat_map(|s| s.items).any(|t| t.command == id || t.actions.contains(&id))
 }

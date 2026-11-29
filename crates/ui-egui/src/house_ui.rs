@@ -113,7 +113,12 @@ pub fn checkbox_enabled(ui: &mut egui::Ui, value: &mut bool, label: &str, enable
 
 /// One choice of several, each `(value, label, enabled)`, under the group's name. Returns
 /// whether this pass changed the choice.
-pub fn radios<T: Copy + PartialEq + std::fmt::Debug + Send + Sync + 'static>(ui: &mut egui::Ui, group: &str, value: &mut T, choices: &[(T, &str, bool)]) -> bool {
+pub fn radios<T: Copy + PartialEq + std::fmt::Debug + Send + Sync + 'static>(
+    ui: &mut egui::Ui,
+    group: &str,
+    value: &mut T,
+    choices: &[(T, &str, bool)],
+) -> bool {
     let before = *value;
     RadioGroup::new(group.to_owned(), Bind::bound(value)).show(ui, |ui, _| {
         for (choice, label, enabled) in choices {

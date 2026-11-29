@@ -6,6 +6,23 @@ use egui::{Key, Modifiers};
 use egui_kittest::Harness;
 use pdfcraft_ui_egui::PdfCraftApp;
 
+/// The app as its window makes it (the framework runtime installed, no OS windows) with `bytes` open.
+fn app(cc: &eframe::CreationContext<'_>, name: &str, bytes: Vec<u8>) -> PdfCraftApp {
+    let spec = craft::ui::InstallSpec::new(craft::host::target::ShellInfo::default(), std::sync::Arc::new(craft::window::system::NoWindows));
+    craft::ui::shell::embed::install(&cc.egui_ctx, spec, &pdfcraft_ui_egui::fonts::ui_fonts(pdfcraft_ui_egui::i18n::Lang::EN))
+        .expect("the runtime installs on a fresh context");
+    let mut app = PdfCraftApp::new(&cc.egui_ctx);
+    app.set_option(&cc.egui_ctx, "language", "en").unwrap();
+    app.open_bytes(&cc.egui_ctx, name, None, bytes).unwrap();
+    app
+}
+
+/// Run the command `id`, as a menu entry does.
+fn execute(h: &mut Harness<'static, PdfCraftApp>, id: &str) -> bool {
+    let ctx = h.ctx.clone();
+    h.state_mut().execute(&ctx, id)
+}
+
 fn fixture() -> Vec<u8> {
     let objs = [
         "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
@@ -52,14 +69,9 @@ fn a_paragraph_opens_in_its_installed_face_and_new_characters_keep_it() {
         assert!(status.success());
         return;
     }
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.open_bytes("doc.pdf", None, fixture()).unwrap();
-        app
-    });
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| app(cc, "doc.pdf", fixture()));
     h.run_steps(4);
-    assert!(h.state_mut().execute("edit.edit_text"));
+    assert!(execute(&mut h, "edit.edit_text"));
     h.run_steps(2);
     let r = h.state().views[0].page_screen_rect(0).unwrap();
     let at = egui::pos2(r.left() + 40.0 / 200.0 * r.width(), r.top() + (300.0 - 158.0) / 300.0 * r.height());
@@ -73,7 +85,7 @@ fn a_paragraph_opens_in_its_installed_face_and_new_characters_keep_it() {
     h.run_steps(1);
     h.drop_at(at);
     h.run_steps(4);
-    assert!(h.state().views[0].line_editor.is_some());
+    assert!(h.state().views[0].session.line_editor.is_some());
 
     // The open paragraph is drawn in the installed face, not the interface font.
     let installed = h.output().shapes.iter().any(|s| match &s.shape {
@@ -83,7 +95,7 @@ fn a_paragraph_opens_in_its_installed_face_and_new_characters_keep_it() {
                     .job
                     .sections
                     .iter()
-                    .any(|sec| matches!(&sec.format.font_id.family, egui::FontFamily::Name(n) if &**n == "pdf-source-installed-interregular"))
+                    .any(|sec| matches!(&sec.format.font_id.family, egui::FontFamily::Name(n) if n.ends_with("pdf-installed-interregular")))
         }
         _ => false,
     });
@@ -130,16 +142,13 @@ fn mixed_fixture() -> Vec<u8> {
     out
 }
 
+/// The Format panel shows the run that is selected: its weight, slant and size, not the
+/// paragraph's first run's.
 #[test]
-fn the_format_panel_follows_the_run_under_the_caret() {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.open_bytes("mixed.pdf", None, mixed_fixture()).unwrap();
-        app
-    });
+fn the_format_panel_follows_the_selected_run() {
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| app(cc, "mixed.pdf", mixed_fixture()));
     h.run_steps(4);
-    assert!(h.state_mut().execute("edit.edit_text"));
+    assert!(execute(&mut h, "edit.edit_text"));
     h.run_steps(2);
     let r = h.state().views[0].page_screen_rect(0).unwrap();
     let at = egui::pos2(r.left() + 30.0 / 200.0 * r.width(), r.top() + (300.0 - 158.0) / 300.0 * r.height());
@@ -151,18 +160,22 @@ fn the_format_panel_follows_the_run_under_the_caret() {
     h.run_steps(4);
     let blocks = h.state().session.get(h.state().views[0].id).unwrap().text_blocks(0);
     assert_eq!(blocks.len(), 1, "one paragraph with two runs: {blocks:?}");
-    // The caret at the end of the line sits after "bold": the panel shows bold italic 18 pt.
+    let shown = |h: &Harness<'static, PdfCraftApp>| h.state().views[0].session.line_editor.as_ref().unwrap().selection_formatting(&[]);
+    // "bold", at the end of the line, selected: bold italic 18 pt.
     h.key_press(Key::End);
+    for _ in 0..2 {
+        h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowLeft);
+    }
     h.run_steps(2);
-    let look = h.state().views[0].line_editor.as_ref().unwrap().look.clone();
-    assert!(look.bold && look.italic && look.size == 18.0, "{look:?}");
-    // At the start of the line, after "P": regular 24 pt.
+    let fmt = shown(&h);
+    assert!(fmt.bold == Some(true) && fmt.italic == Some(true) && fmt.size == Some(18.0), "the selected run");
+    // "P", at its start: regular 24 pt.
     h.key_press(Key::Home);
-    h.key_press(Key::ArrowRight);
+    h.key_press_modifiers(Modifiers::SHIFT, Key::ArrowRight);
     h.run_steps(2);
-    let look = h.state().views[0].line_editor.as_ref().unwrap().look.clone();
-    assert!(!look.bold && !look.italic && look.size == 24.0, "{look:?}");
-    // Nothing was changed by moving the caret.
+    let fmt = shown(&h);
+    assert!(fmt.bold == Some(false) && fmt.italic == Some(false) && fmt.size == Some(24.0), "the first run");
+    // Nothing was changed by selecting.
     assert_eq!(h.state().session.get(h.state().views[0].id).unwrap().can_undo(), None);
 }
 
@@ -244,14 +257,9 @@ fn bare_cff_fixture() -> Vec<u8> {
 /// on screen, whatever fonts are installed.
 #[test]
 fn a_paragraph_in_a_bare_cff_font_opens_in_that_font() {
-    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|_cc| {
-        let mut app = PdfCraftApp::new();
-        app.set_option("language", "en").unwrap();
-        app.open_bytes("cff.pdf", None, bare_cff_fixture()).unwrap();
-        app
-    });
+    let mut h = Harness::builder().with_size(egui::vec2(1400.0, 900.0)).build_eframe(|cc| app(cc, "cff.pdf", bare_cff_fixture()));
     h.run_steps(4);
-    assert!(h.state_mut().execute("edit.edit_text"));
+    assert!(execute(&mut h, "edit.edit_text"));
     h.run_steps(2);
     let r = h.state().views[0].page_screen_rect(0).unwrap();
     let at = egui::pos2(r.left() + 26.0 / 200.0 * r.width(), r.top() + (300.0 - 158.0) / 300.0 * r.height());
@@ -261,7 +269,7 @@ fn a_paragraph_in_a_bare_cff_font_opens_in_that_font() {
     h.run_steps(1);
     h.drop_at(at);
     h.run_steps(4);
-    assert!(h.state().views[0].line_editor.is_some(), "editing");
+    assert!(h.state().views[0].session.line_editor.is_some(), "editing");
     let families: Vec<_> = h
         .output()
         .shapes
@@ -274,9 +282,5 @@ fn a_paragraph_in_a_bare_cff_font_opens_in_that_font() {
         })
         .flatten()
         .collect();
-    assert!(
-        !families.is_empty()
-            && families.iter().all(|f| matches!(f, egui::FontFamily::Name(n) if n.starts_with("pdf-source-") && !n.contains("installed"))),
-        "{families:?}"
-    );
+    assert!(!families.is_empty() && families.iter().all(|f| matches!(f, egui::FontFamily::Name(n) if n.contains("pdf-source-"))), "{families:?}");
 }

@@ -98,15 +98,23 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     // The button names the choice it shows; a click steps to the next one.
     let theme_label = format!("{}: {theme_label}", tl!("Display theme"));
     let tools_shown = !app.hidden_interface().toolbar;
+    let own_chrome = app.house.own_chrome;
     let out = TitleBar::new()
         .trailing(|ui, _| {
             // This build: the command search and Get updates are here, one click from anywhere. A document
             // that hides the toolbar (or F8) hides them with it.
-            if tools_shown {
+            if tools_shown && own_chrome {
                 IconButton::command(IconId::new("search"), "view.palette").label(tl!("Find tools and commands")).show(ui);
                 Button::command("help.check_updates").label(tl!("Get updates")).tooltip(tl!("Check for updates")).show(ui);
             }
-            Button::command("help.discord").label("Discord").icon(IconId::new("messages-square")).tooltip(tl!("Join the ArtCraft Discord")).show(ui);
+            // In this build's own window the original's community stays in Help.
+            if !own_chrome {
+                Button::command("help.discord")
+                    .label("Discord")
+                    .icon(IconId::new("messages-square"))
+                    .tooltip(tl!("Join the ArtCraft Discord"))
+                    .show(ui);
+            }
             IconButton::command(IconId::new("circle-help"), "help.shortcuts").show(ui);
             let theme_button = IconButton::command(IconId::new(theme_icon), ThemeChoice::NextMode.command()).label(theme_label.clone()).show(ui);
             let opener = theme_button.response().clone();
@@ -123,7 +131,7 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 app.combine_tab.focused = false;
             }
             // This build: Save, Document properties and Print right after Home, in reach from any workspace.
-            if tools_shown {
+            if tools_shown && own_chrome {
                 IconButton::command(IconId::new("save"), "file.save").show(ui);
                 IconButton::command(IconId::new("info"), "file.properties").show(ui);
                 IconButton::command(IconId::new("printer"), "print.dialog").show(ui);
@@ -143,29 +151,16 @@ fn page_position(current: usize, count: usize, label: &str) -> String {
     if label.is_empty() || label == number || current >= count { count.to_string() } else { format!("{number}/{count}") }
 }
 
-#[cfg(test)]
-mod page_position_tests {
-    use super::page_position;
-
-    #[test]
-    fn position_shows_only_when_the_label_is_not_the_page_number() {
-        assert_eq!(page_position(0, 180, "i"), "1/180");
-        assert_eq!(page_position(2, 180, "1"), "3/180");
-        assert_eq!(page_position(2, 180, "3"), "180");
-        assert_eq!(page_position(2, 180, ""), "180");
-        assert_eq!(page_position(0, 0, "i"), "0");
-        assert_eq!(page_position(usize::MAX, 3, "x"), "3");
-    }
-}
-
 /// Mode bar items besides the workspaces: this build's tools, Edit metadata and Use a certificate.
-const BAR_EXTRAS: [(&str, &str); 3] = [("house", "House tools"), ("metadata", "Edit metadata"), ("certificate", "Use a certificate")];
+pub(crate) const BAR_EXTRAS: [(&str, &str); 3] = [("house", "House tools"), ("metadata", "Edit metadata"), ("certificate", "Use a certificate")];
 
 impl PdfCraftApp {
     /// The desktop app's mode bar before anyone changes it: house tools, Edit metadata and Use a
     /// certificate. Saved settings, read afterwards, replace it.
     pub fn use_default_bar_items(&mut self) {
         self.house.bar_items = BAR_EXTRAS.iter().map(|(id, _)| (*id).to_owned()).collect();
+        self.house.own_chrome = true;
+        self.community_card_closed = true;
     }
 }
 
@@ -187,5 +182,20 @@ pub(crate) fn bar_item_target(item: &str) -> Option<(&'static str, CommandRef)> 
             let found = pdfcraft_engine::catalog::TOOL_GROUPS.iter().find(|t| t.id == id)?;
             Some((found.label, group(found.id)))
         }
+    }
+}
+
+#[cfg(test)]
+mod page_position_tests {
+    use super::page_position;
+
+    #[test]
+    fn position_shows_only_when_the_label_is_not_the_page_number() {
+        assert_eq!(page_position(0, 180, "i"), "1/180");
+        assert_eq!(page_position(2, 180, "1"), "3/180");
+        assert_eq!(page_position(2, 180, "3"), "180");
+        assert_eq!(page_position(2, 180, ""), "180");
+        assert_eq!(page_position(0, 0, "i"), "0");
+        assert_eq!(page_position(usize::MAX, 3, "x"), "3");
     }
 }

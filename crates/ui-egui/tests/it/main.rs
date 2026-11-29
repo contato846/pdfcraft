@@ -48,6 +48,7 @@ mod find_replace;
 mod folders;
 mod fonts;
 mod forms;
+mod house_updates;
 mod identity;
 mod javascript;
 mod layer_actions;

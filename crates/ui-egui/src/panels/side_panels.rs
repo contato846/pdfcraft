@@ -216,6 +216,19 @@ fn keep_toolbar_in_the_margin(app: &mut PdfCraftApp) {
     }
 }
 
+/// View ▸ Rulers: the floating toolbar steps aside by the left ruler's width while the rulers show, and back when
+/// they hide, so it never covers the ruler. As with the Tools pane, only the change moves it.
+fn keep_toolbar_beside_the_rulers(app: &mut PdfCraftApp) {
+    let shift = crate::rulers::side_shift(app);
+    let before = std::mem::replace(&mut app.house.toolbar_shift, shift);
+    if (shift - before).abs() < 0.5 {
+        return;
+    }
+    if let Some(rect) = toolbar_rect(&app.dock) {
+        move_toolbar(app, rect.translate(egui::vec2(shift - before, 0.0)));
+    }
+}
+
 /// The floating toolbar's window rect, `None` when the toolbar is docked or closed.
 fn toolbar_rect(workspace: &Workspace<PanelId>) -> Option<egui::Rect> {
     workspace.layout().floating.iter().find(|window| window.contains(&PanelId::Toolbar)).map(|window| window.rect)
@@ -587,6 +600,7 @@ pub fn dock(app: &mut PdfCraftApp, ui: &mut Ui) {
     let toolbar = active && !app.hotbar_hidden() && !organizing && !expanded;
     let anchor = rail_anchor(app);
     keep_toolbar_in_the_margin(app);
+    keep_toolbar_beside_the_rulers(app);
     fit_tools_to_window(app, ui.ctx().content_rect().width());
     refresh_specs(app);
     let workspace = Arc::clone(&app.dock);
@@ -599,7 +613,8 @@ pub fn dock(app: &mut PdfCraftApp, ui: &mut Ui) {
         PanelId::Search | PanelId::Compare => open == Some(*panel),
         _ => true,
     };
-    let inset = app.notice_inset;
+    // With the rulers shown, the floating toolbar also starts under the top ruler.
+    let inset = app.notice_inset + crate::rulers::top_inset(app);
     // The specs leave the app while its panels borrow it, and come back with their revision.
     // Home and Combine have no side panel and no toolbar, and Read mode hides the tools and the quick toolbar, not the
     // navigation panels. A document that hides the window controls keeps the quick toolbar on its pages; full screen
