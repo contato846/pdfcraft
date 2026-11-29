@@ -16,8 +16,8 @@
 use pdfcraft_engine::{Changes, Edit, Hidden, Navigation, Protection, Shape, Watermark};
 use pdfcraft_render::PageInfo;
 
-use crate::theme::Tokens;
-use crate::{PdfCraftApp, widgets};
+use crate::house_ui::Tokens;
+use crate::{PdfCraftApp, house_ui as widgets};
 
 /// The Finish publisher file dialog.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -50,7 +50,7 @@ impl PdfCraftApp {
         let info = |k: &str| doc.info_value(k).unwrap_or_default();
         let found = doc.hidden_info();
         let has_bookmarks = found.iter().any(|(h, n)| *h == Hidden::Bookmarks && *n > 0);
-        self.finish_draft = FinishDraft {
+        self.house.finish_draft = FinishDraft {
             title: info("Title"),
             author: info("Author"),
             // Left for the user to type: the build carries no publisher's name. Left empty, the
@@ -65,14 +65,14 @@ impl PdfCraftApp {
             has_bookmarks,
             language: HOUSE_LANGUAGE.to_owned(),
         };
-        self.dialog = Some(crate::Dialog::FinishPublisher);
+        self.house.dialog = Some(crate::house_state::HouseDialog::FinishPublisher);
     }
 
     /// The single undoable step the dialog's Apply makes, or `None` when there is no document.
     pub(crate) fn finish_publisher_edit(&self) -> Option<Edit> {
         let (_, id) = self.active_ids()?;
         let doc = self.session.get(id)?;
-        let d = &self.finish_draft;
+        let d = &self.house.finish_draft;
         let found = doc.hidden_info();
         let any = |h: Hidden| found.iter().any(|(k, n)| *k == h && *n > 0);
         let mut edits = Vec::new();
@@ -116,7 +116,7 @@ impl PdfCraftApp {
 /// Returns (apply, cancel).
 pub(crate) fn finish_body(ui: &mut egui::Ui, d: &mut FinishDraft, t: &Tokens) -> (bool, bool) {
     ui.set_width(520.0);
-    ui.label(egui::RichText::new(tl!("Finish publisher file")).font(crate::theme::semibold(18.0)));
+    ui.label(egui::RichText::new(tl!("Finish publisher file")).font(crate::house_ui::semibold(18.0)));
     ui.add_space(4.0);
     ui.label(
         egui::RichText::new(tl!("Sets the house's document information and removes what other applications left in the file.")).color(t.text_muted),
@@ -131,18 +131,18 @@ pub(crate) fn finish_body(ui: &mut egui::Ui, d: &mut FinishDraft, t: &Tokens) ->
             ("Language", &mut d.language, "language"),
         ] {
             let l = ui.label(egui::RichText::new(tl!(label)).color(t.text_muted));
-            ui.add(widgets::line(value).desired_width(360.0).background_color(t.field).id_salt(("finish", salt))).labelled_by(l.id);
+            ui.add(widgets::text_line(value).desired_width(360.0).background_color(t.field).id_salt(("finish", salt))).labelled_by(l.id);
             ui.end_row();
         }
     });
     ui.add_space(10.0);
-    ui.add(widgets::checkbox(
+    widgets::checkbox(ui, 
         &mut d.strip_xmp,
         tl!("Remove the XMP metadata of other applications (InDesign history, document IDs, image metadata)"),
-    ));
-    ui.add(widgets::checkbox(&mut d.strip_private, tl!("Remove the private data of other applications")));
+    );
+    widgets::checkbox(ui, &mut d.strip_private, tl!("Remove the private data of other applications"));
     ui.add_enabled_ui(d.has_bookmarks, |ui| {
-        ui.add(widgets::checkbox(&mut d.show_bookmarks, tl!("Open with the bookmarks panel")));
+        widgets::checkbox(ui, &mut d.show_bookmarks, tl!("Open with the bookmarks panel"));
     });
     ui.add_space(6.0);
     ui.label(
@@ -206,15 +206,15 @@ impl PdfCraftApp {
             return;
         }
         let (y, m, d) = self.session.today();
-        self.proof_draft = ProofDraft { date: format!("{d:02}/{m:02}/{y}"), allow_comments: true, ..ProofDraft::default() };
-        self.dialog = Some(crate::Dialog::AuthorProof);
+        self.house.proof_draft = ProofDraft { date: format!("{d:02}/{m:02}/{y}"), allow_comments: true, ..ProofDraft::default() };
+        self.house.dialog = Some(crate::house_state::HouseDialog::AuthorProof);
     }
 
     /// The single undoable step the dialog's Apply makes: the watermark, then the protection.
     pub(crate) fn author_proof_edit(&self) -> Option<Edit> {
         let (_, id) = self.active_ids()?;
         let doc = self.session.get(id)?;
-        let d = &self.proof_draft;
+        let d = &self.house.proof_draft;
         let pages: Vec<usize> = (0..doc.info.pages.len()).collect();
         let settings = Watermark { text: d.mark(), opacity: 0.18, color: [0.55, 0.55, 0.55], rotation: 45.0, ..Watermark::default() };
         let password = if d.password.trim().is_empty() { random_password() } else { d.password.trim().to_owned() };
@@ -234,19 +234,19 @@ impl PdfCraftApp {
 /// Returns (apply, cancel).
 pub(crate) fn proof_body(ui: &mut egui::Ui, d: &mut ProofDraft, t: &Tokens) -> (bool, bool) {
     ui.set_width(520.0);
-    ui.label(egui::RichText::new(tl!("Proof for the author")).font(crate::theme::semibold(18.0)));
+    ui.label(egui::RichText::new(tl!("Proof for the author")).font(crate::house_ui::semibold(18.0)));
     ui.add_space(4.0);
     ui.label(egui::RichText::new(tl!("Marks every page with a watermark and protects the copy against changes and copying.")).color(t.text_muted));
     ui.add_space(10.0);
     egui::Grid::new("author-proof").num_columns(2).spacing([18.0, 8.0]).min_col_width(120.0).show(ui, |ui| {
         for (label, value, salt) in [("Name", &mut d.name, "name"), ("Date", &mut d.date, "date")] {
             let l = ui.label(egui::RichText::new(tl!(label)).color(t.text_muted));
-            ui.add(widgets::line(value).desired_width(360.0).background_color(t.field).id_salt(("proof", salt))).labelled_by(l.id);
+            ui.add(widgets::text_line(value).desired_width(360.0).background_color(t.field).id_salt(("proof", salt))).labelled_by(l.id);
             ui.end_row();
         }
         let l = ui.label(egui::RichText::new(tl!("Permissions password")).color(t.text_muted));
         ui.add(
-            widgets::line(&mut d.password)
+            widgets::text_line(&mut d.password)
                 .password(true)
                 .hint_text(tl!("Optional"))
                 .desired_width(360.0)
@@ -257,9 +257,9 @@ pub(crate) fn proof_body(ui: &mut egui::Ui, d: &mut ProofDraft, t: &Tokens) -> (
         ui.end_row();
     });
     ui.add_space(8.0);
-    ui.label(egui::RichText::new(d.mark()).font(crate::theme::semibold(13.0)).color(t.text_muted));
+    ui.label(egui::RichText::new(d.mark()).font(crate::house_ui::semibold(13.0)).color(t.text_muted));
     ui.add_space(8.0);
-    ui.add(widgets::checkbox(&mut d.allow_comments, tl!("Let the author comment on the proof")));
+    widgets::checkbox(ui, &mut d.allow_comments, tl!("Let the author comment on the proof"));
     ui.add_space(6.0);
     ui.label(egui::RichText::new(tl!("Use Save As for the proof, so the original stays unprotected.")).small().color(t.text_faint));
     ui.add_space(12.0);
@@ -334,7 +334,7 @@ fn placed_bounds(edit: &Edit) -> Option<[f64; 4]> {
 /// The saved initials on `page`, at `spot`, `margin` points from the edges as displayed. The
 /// initials are placed once in the middle of the page to measure them, then moved: placing is
 /// the same at any point, so the move is exact for drawn, typed and picture initials alike.
-pub fn initials_on(page: usize, info: &PageInfo, sig: &crate::fill_sign::SavedSig, spot: InitialsSpot, margin: f32, author: &str) -> Option<Edit> {
+pub fn initials_on(page: usize, info: &PageInfo, sig: &craft::review::SavedSignature, spot: InitialsSpot, margin: f32, author: &str) -> Option<Edit> {
     let (w, h) = (info.width, info.height);
     if !(w > 0.0 && h > 0.0) {
         return None;
@@ -363,7 +363,7 @@ impl PdfCraftApp {
         if self.active_ids().is_none() {
             return;
         }
-        self.dialog = Some(crate::Dialog::InitialEveryPage);
+        self.house.dialog = Some(crate::house_state::HouseDialog::InitialEveryPage);
     }
 
     /// The pages the dialog initials.
@@ -371,7 +371,7 @@ impl PdfCraftApp {
         let Some((_, id)) = self.active_ids() else { return Vec::new() };
         let Some(doc) = self.session.get(id) else { return Vec::new() };
         let n = doc.info.pages.len();
-        let end = if self.initials_draft.skip_last { n.saturating_sub(1) } else { n };
+        let end = if self.house.initials_draft.skip_last { n.saturating_sub(1) } else { n };
         (0..end).collect()
     }
 
@@ -380,7 +380,7 @@ impl PdfCraftApp {
         let (_, id) = self.active_ids()?;
         let doc = self.session.get(id)?;
         let sig = self.initials.as_ref()?;
-        let d = &self.initials_draft;
+        let d = &self.house.initials_draft;
         let margin = d.margin_mm.clamp(0.0, 100.0) * 72.0 / 25.4;
         let author = self.comment_prefs.author.clone();
         let edits: Vec<Edit> =
@@ -389,21 +389,21 @@ impl PdfCraftApp {
     }
 
     /// After initialling: the last page, with the signature tool ready (or its creation dialog).
-    pub(crate) fn sign_last_page(&mut self) {
+    pub(crate) fn sign_last_page(&mut self, ctx: &egui::Context) {
         let Some(i) = self.active else { return };
         let Some((_, id)) = self.active_ids() else { return };
         let Some(n) = self.session.get(id).map(|d| d.info.pages.len()) else { return };
         if let Some(v) = self.views.get_mut(i) {
             v.go_to_page(n.saturating_sub(1));
         }
-        self.run_command("sign.fill.signature");
+        self.run_command(ctx, "sign.fill.signature");
     }
 }
 
 /// Returns (apply, cancel).
 pub(crate) fn initials_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens) -> (bool, bool) {
     ui.set_width(480.0);
-    ui.label(egui::RichText::new(tl!("Initial every page")).font(crate::theme::semibold(18.0)));
+    ui.label(egui::RichText::new(tl!("Initial every page")).font(crate::house_ui::semibold(18.0)));
     ui.add_space(4.0);
     ui.label(egui::RichText::new(tl!("Puts your saved initials at the same place on each page.")).color(t.text_muted));
     ui.add_space(10.0);
@@ -411,13 +411,14 @@ pub(crate) fn initials_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens
     if !has_initials {
         ui.label(egui::RichText::new(tl!("Create your initials first.")).color(t.text));
         if widgets::pill_button(ui, tl!("Create initials"), false).clicked() {
-            app.dialog = None;
-            app.run_command("sign.fill.initials");
+            app.house.dialog = None;
+            let ctx = ui.ctx().clone();
+            app.run_command(&ctx, "sign.fill.initials");
             return (false, false);
         }
         ui.add_space(8.0);
     }
-    let d = &mut app.initials_draft;
+    let d = &mut app.house.initials_draft;
     for spot in InitialsSpot::ALL {
         widgets::radio_value(ui, &mut d.spot, spot, tl!(spot.label()));
     }
@@ -426,8 +427,8 @@ pub(crate) fn initials_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens
         ui.label(tl!("Distance from the edges"));
         ui.add(egui::DragValue::new(&mut d.margin_mm).range(0.0..=100.0).speed(0.5).suffix(" mm"));
     });
-    ui.add(widgets::checkbox(&mut d.skip_last, tl!("Leave out the last page")));
-    ui.add(widgets::checkbox(&mut d.sign_last, tl!("Then sign the last page")));
+    widgets::checkbox(ui, &mut d.skip_last, tl!("Leave out the last page"));
+    widgets::checkbox(ui, &mut d.sign_last, tl!("Then sign the last page"));
     let n = app.initials_pages().len();
     // Why Apply would do nothing, said here instead of a button that stays grey.
     let (pages, locked) = app
@@ -464,7 +465,7 @@ pub(crate) fn initials_body(ui: &mut egui::Ui, app: &mut PdfCraftApp, t: &Tokens
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fill_sign::SavedSig;
+    use craft::review::SavedSignature;
 
     /// A 200 × 300 page shown turned `rotation` degrees clockwise.
     fn page(rotation: u16) -> PageInfo {

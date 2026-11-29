@@ -179,7 +179,7 @@ impl Values {
             view.language = (!language.trim().is_empty()).then(|| language.trim().to_owned());
         }
         Some(Self {
-            description: <[String; 4]>::try_from(description).ok()?,
+            description: <[String; INFO_KEYS.len()]>::try_from(description).ok()?,
             view,
             custom: custom_pairs(fields).unwrap_or_else(|| base.custom.clone()),
         })

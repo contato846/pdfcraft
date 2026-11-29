@@ -50,6 +50,18 @@ pub mod marks {
 pub use content_ui::TextDraft;
 pub use create_ui::Clip;
 pub use sign_ui::{DigitalIdEntry, SignDraft, SignGraphic, SignStep};
+// This build's own tools, their shared controls and their state.
+pub mod assistant;
+pub mod drm_social;
+pub mod house;
+pub mod house_state;
+pub mod house_ui;
+#[path = "house_updates.rs"]
+pub mod updates;
+pub mod read_aloud;
+pub mod rulers;
+mod spreads_ui;
+pub mod toc_ui;
 mod dialogs;
 pub use edit_text_ui::{CropMode, ImageSelection};
 mod editing;
@@ -710,6 +722,8 @@ pub struct PdfCraftApp {
     pub initials: Option<craft::review::SavedSignature>,
     /// What visible digital signatures show on their left.
     pub sign_graphic: sign_ui::SignGraphic,
+    /// Everything this build adds to the app (its own tools, rulers, updater and the like).
+    pub house: house_state::House,
     /// The Comment Properties dialog, while it is open.
     pub comment_props: Option<comment_props::CommentPropsDialog>,
     pub redact_prefs: RedactPrefs,

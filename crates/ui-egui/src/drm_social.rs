@@ -15,8 +15,8 @@ use pdfcraft_engine::{AddedText, Changes, Edit, HeaderFooter, Printing, Protecti
 use pdfcraft_render::DocInfo;
 
 use crate::PdfCraftApp;
-use crate::theme::Tokens;
-use crate::widgets;
+use crate::house_ui::Tokens;
+use crate::house_ui as widgets;
 
 /// The DRM Social dialog.
 #[derive(Clone, Debug, PartialEq)]
@@ -406,37 +406,37 @@ impl PdfCraftApp {
         let Some((_, id)) = self.active_ids() else { return };
         let (y, m, d) = self.session.today();
         let title = self.session.get(id).and_then(|doc| doc.info_value("Title")).unwrap_or_default();
-        self.drm_draft = DrmDraft { date: format!("{d:02}/{m:02}/{y}"), title, password: random_password(), ..DrmDraft::default() };
+        self.house.drm_draft = DrmDraft { date: format!("{d:02}/{m:02}/{y}"), title, password: random_password(), ..DrmDraft::default() };
         // The look of the last copy made: colours, marks and printing.
-        if let Some(style) = &self.drm_style {
-            style.apply(&mut self.drm_draft);
+        if let Some(style) = &self.house.drm_style {
+            style.apply(&mut self.house.drm_draft);
         }
-        self.dialog = Some(crate::Dialog::DrmSocial);
+        self.house.dialog = Some(crate::house_state::HouseDialog::DrmSocial);
     }
 
     /// The dialog's Create: apply the protections as one step, then ask where to save the copy;
     /// the password goes beside it.
-    pub(crate) fn apply_drm_social(&mut self) {
+    pub(crate) fn apply_drm_social(&mut self, ctx: &egui::Context) {
         let Some((index, id)) = self.active_ids() else { return };
-        if self.drm_draft.code.trim().is_empty() {
-            self.drm_draft.code = code_for(&self.drm_draft.name);
+        if self.house.drm_draft.code.trim().is_empty() {
+            self.house.drm_draft.code = code_for(&self.house.drm_draft.name);
         }
-        let password = if self.drm_draft.password.trim().is_empty() { random_password() } else { self.drm_draft.password.trim().to_owned() };
+        let password = if self.house.drm_draft.password.trim().is_empty() { random_password() } else { self.house.drm_draft.password.trim().to_owned() };
         self.place_drm_lines(id);
-        let Some(edit) = self.session.get(id).and_then(|doc| self.drm_draft.edit(&doc.info, &password)) else { return };
-        if !self.apply_edit(edit) {
+        let Some(edit) = self.session.get(id).and_then(|doc| self.house.drm_draft.edit(&doc.info, &password)) else { return };
+        if !self.apply_edit(ctx, edit) {
             return;
         }
         // This copy's look is the next one's.
-        self.drm_style = Some(DrmStyle::of(&self.drm_draft));
-        self.drm_password = Some(PendingPassword { doc: id, password });
-        self.save_view(index, crate::editing::SaveTarget::As);
+        self.house.drm_style = Some(DrmStyle::of(&self.house.drm_draft));
+        self.house.drm_password = Some(PendingPassword { doc: id, password });
+        self.save_view(ctx, index, crate::editing::SaveTarget::As);
     }
 
     /// Where the header and footer lines go: the first blank band from each edge, so they don't
     /// run into a letterhead's bar or logo. Measured on the first pages (a template repeats).
     fn place_drm_lines(&mut self, id: pdfcraft_engine::DocId) {
-        let d = &mut self.drm_draft;
+        let d = &mut self.house.drm_draft;
         (d.header_top, d.footer_bottom) = (None, None);
         let Some(doc) = self.session.get(id) else { return };
         let Some(first) = doc.info.pages.first() else { return };
@@ -473,7 +473,7 @@ impl PdfCraftApp {
     /// After document `id` was written to `dest`: keep the password of its licensed copy beside it.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn keep_drm_password(&mut self, id: pdfcraft_engine::DocId, dest: &str) {
-        let Some(pending) = self.drm_password.as_ref().filter(|p| p.doc == id) else { return };
+        let Some(pending) = self.house.drm_password.as_ref().filter(|p| p.doc == id) else { return };
         let file = password_file(std::path::Path::new(dest));
         match std::fs::write(&file, pending.password.as_bytes()) {
             Ok(()) => {
@@ -488,7 +488,7 @@ impl PdfCraftApp {
 /// Returns (create, cancel).
 pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool, bool) {
     ui.set_width(560.0);
-    ui.label(egui::RichText::new(tl!("DRM Social")).font(crate::theme::semibold(18.0)));
+    ui.label(egui::RichText::new(tl!("DRM Social")).font(crate::house_ui::semibold(18.0)));
     ui.add_space(4.0);
     ui.label(
         egui::RichText::new(tl!(
@@ -507,7 +507,7 @@ pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool
         ];
         for (label, value, salt, optional) in rows {
             let l = ui.label(egui::RichText::new(tl!(label)).color(t.text_muted));
-            let mut line = widgets::line(value).desired_width(380.0).background_color(t.field).id_salt(("drm", salt));
+            let mut line = widgets::text_line(value).desired_width(380.0).background_color(t.field).id_salt(("drm", salt));
             if optional {
                 line = line.hint_text(tl!("Optional"));
             }
@@ -516,7 +516,7 @@ pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool
         }
         let l = ui.label(egui::RichText::new(tl!("Permissions password")).color(t.text_muted));
         ui.horizontal(|ui| {
-            ui.add(widgets::line(&mut d.password).desired_width(300.0).background_color(t.field).id_salt(("drm", "password"))).labelled_by(l.id);
+            ui.add(widgets::text_line(&mut d.password).desired_width(300.0).background_color(t.field).id_salt(("drm", "password"))).labelled_by(l.id);
             if ui.button(tl!("New password")).clicked() {
                 d.password = random_password();
             }
@@ -524,13 +524,13 @@ pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool
         ui.end_row();
         ui.label(egui::RichText::new(tl!("Marks")).color(t.text_muted));
         ui.horizontal(|ui| {
-            ui.add(widgets::checkbox(&mut d.in_header, tl!("Header line")));
-            ui.add(widgets::checkbox(&mut d.in_footer, tl!("Footer line")));
-            ui.add(widgets::checkbox(&mut d.diagonal, tl!("Name across the page")));
+            widgets::checkbox(ui, &mut d.in_header, tl!("Header line"));
+            widgets::checkbox(ui, &mut d.in_footer, tl!("Footer line"));
+            widgets::checkbox(ui, &mut d.diagonal, tl!("Name across the page"));
         });
         ui.end_row();
         ui.label("");
-        ui.add(widgets::checkbox(&mut d.allow_printing, tl!("Allow printing")));
+        widgets::checkbox(ui, &mut d.allow_printing, tl!("Allow printing"));
         ui.end_row();
         ui.label(egui::RichText::new(tl!("Colours")).color(t.text_muted));
         ui.horizontal_wrapped(|ui| {
@@ -541,7 +541,7 @@ pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool
                 ("Licence text", &mut d.licence_text_color),
             ] {
                 let l = ui.label(tl!(label));
-                crate::marks_ui::color_button(ui, colour).labelled_by(l.id);
+                crate::house_ui::color_button(ui, colour).labelled_by(l.id);
                 ui.add_space(8.0);
             }
         });

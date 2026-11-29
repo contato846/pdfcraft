@@ -16,8 +16,8 @@ use std::collections::HashMap;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, pos2, vec2};
 use pdfcraft_engine::DocId;
 
-use crate::theme::Tokens;
-use crate::{PdfCraftApp, icons, widgets};
+use crate::house_ui::Tokens;
+use crate::{PdfCraftApp, house_ui as widgets};
 
 /// How thick each ruler is.
 const THICK: f32 = 22.0;
@@ -153,7 +153,7 @@ fn snapped(points: f32, snap: bool) -> f32 {
 /// Whether the rulers show for the document in view `index`: on, with pages shown as pages (not
 /// the Organize grid, not full screen).
 pub(crate) fn shown(app: &PdfCraftApp, index: usize) -> bool {
-    app.rulers.on && !app.full_screen && app.views.get(index).is_some_and(|v| !v.organize)
+    app.house.rulers.on && !app.full_screen() && app.views.get(index).is_some_and(|v| !v.organize)
 }
 
 /// What is left of `full` for the pages once the rulers have their strips.
@@ -164,19 +164,19 @@ pub(crate) fn body(full: Rect) -> Rect {
 impl PdfCraftApp {
     /// View ▸ Rulers: show or hide them. The first time they show, so does how to use them.
     pub fn toggle_rulers(&mut self) {
-        self.rulers.on = !self.rulers.on;
-        self.rulers.drag = None;
-        if self.rulers.on && !self.rulers.help_seen {
-            self.rulers.help = true;
-            self.rulers.help_seen = true;
+        self.house.rulers.on = !self.house.rulers.on;
+        self.house.rulers.drag = None;
+        if self.house.rulers.on && !self.house.rulers.help_seen {
+            self.house.rulers.help = true;
+            self.house.rulers.help_seen = true;
         }
     }
 
     /// View ▸ How to use the rulers: the explanation, with the rulers on.
     pub fn show_rulers_help(&mut self) {
-        self.rulers.on = true;
-        self.rulers.help = true;
-        self.rulers.help_seen = true;
+        self.house.rulers.on = true;
+        self.house.rulers.help = true;
+        self.house.rulers.help_seen = true;
     }
 }
 
@@ -232,7 +232,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, full:
         .map(|(p, xf)| (p, xf.rect, xf.zoom()))
         .filter(|(_, r, z)| r.is_positive() && z.is_finite() && *z > 0.0)
         .collect();
-    let current = view.current;
+    let current = view.current();
     let body = body(full);
     let pointer = ui.ctx().pointer_latest_pos();
     let over_pages = pointer.filter(|p| body.contains(*p));
@@ -263,11 +263,11 @@ pub(crate) fn show(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, full:
         top: ui.interact(frame.top, id.with("top"), Sense::click_and_drag()),
         left: ui.interact(frame.left, id.with("left"), Sense::click_and_drag()),
     };
-    take_hold(&mut app.rulers, doc, &frame, &hands);
-    let_go(&mut app.rulers, doc, &frame, &hands);
+    take_hold(&mut app.house.rulers, doc, &frame, &hands);
+    let_go(&mut app.house.rulers, doc, &frame, &hands);
     menus(app, doc, &hands);
-    let state = app.rulers.of(doc);
-    let drag = app.rulers.drag;
+    let state = app.house.rulers.of(doc);
+    let drag = app.house.rulers.drag;
 
     let painter = ui.painter_at(full);
     painter.rect_filled(frame.top, 0.0, t.chrome);
@@ -295,8 +295,8 @@ pub(crate) fn show(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui, full:
     let help_at = Rect::from_min_size(pos2(frame.top.max.x - THICK - 14.0, frame.top.min.y), vec2(THICK, THICK));
     painter.rect_filled(help_at.expand2(vec2(3.0, 0.0)).intersect(frame.top), 0.0, t.chrome);
     let mut help_ui = ui.new_child(egui::UiBuilder::new().max_rect(help_at).id_salt(("rulers-help", doc.0)));
-    if icons::button(&mut help_ui, "circle-help", THICK, app.rulers.help, tl!("How to use the rulers")).clicked() {
-        app.rulers.help = !app.rulers.help;
+    if widgets::icon_button(&mut help_ui, "circle-help", app.house.rulers.help, tl!("How to use the rulers")).clicked() {
+        app.house.rulers.help = !app.house.rulers.help;
     }
     if drag.is_some() {
         ui.ctx().request_repaint();
@@ -406,10 +406,10 @@ fn menus(app: &mut PdfCraftApp, doc: DocId, hands: &Hands) {
         });
     }
     match chosen {
-        Some(MenuAction::ResetZero) => app.rulers.of_mut(doc).origin = [0.0, 0.0],
-        Some(MenuAction::ClearGuides) => app.rulers.of_mut(doc).guides.clear(),
-        Some(MenuAction::Help) => app.rulers.help = true,
-        Some(MenuAction::Hide) => app.rulers.on = false,
+        Some(MenuAction::ResetZero) => app.house.rulers.of_mut(doc).origin = [0.0, 0.0],
+        Some(MenuAction::ClearGuides) => app.house.rulers.of_mut(doc).guides.clear(),
+        Some(MenuAction::Help) => app.house.rulers.help = true,
+        Some(MenuAction::Hide) => app.house.rulers.on = false,
         None => {}
     }
 }
@@ -571,7 +571,7 @@ fn tag(painter: &egui::Painter, t: &Tokens, at: Pos2, anchor: Align2, text: &str
 
 /// The "How to use the rulers" window, while it is open.
 pub(crate) fn help_window(app: &mut PdfCraftApp, ctx: &egui::Context) {
-    if !app.rulers.help {
+    if !app.house.rulers.help {
         return;
     }
     let mut open = true;
@@ -598,7 +598,7 @@ pub(crate) fn help_window(app: &mut PdfCraftApp, ctx: &egui::Context) {
         }
     });
     if !open || close {
-        app.rulers.help = false;
+        app.house.rulers.help = false;
     }
 }
 

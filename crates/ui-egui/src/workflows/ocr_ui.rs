@@ -358,6 +358,7 @@ fn recognize_dialog(fields: &mut DialogFields, count: usize, current: usize) -> 
         EngineChoice::Auto => tl!("Automatic"),
         EngineChoice::Ocrs => tl!("Built-in"),
         EngineChoice::Tesseract => tl!("Tesseract"),
+        EngineChoice::Windows => tl!("Windows"),
     };
     let mut engine_row = Param::new(
         "engine",

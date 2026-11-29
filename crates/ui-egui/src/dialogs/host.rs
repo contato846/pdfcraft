@@ -46,6 +46,8 @@ fn windows(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     crate::sign_ui::dialog::show(app, ui);
 
     crate::sign_ui::cert_viewer::show(app, ui);
+    // This build's own dialogs.
+    crate::house_state::windows(app, ui);
 }
 
 /// Hands each area the answers its dialogs gave. `DialogHost::take` yields a result only once its dialog finished,

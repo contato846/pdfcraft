@@ -331,7 +331,7 @@ impl PdfCraftApp {
             draft.image = Some(image.clone());
         }
         // A default the user kept wins over what was last signed with.
-        if let Some(default) = &self.sign_default {
+        if let Some(default) = &self.house.sign_default {
             draft.appearance = default.appearance();
             draft.graphic = match &default.graphic {
                 SignGraphic::FillSign if self.signature.is_none() => SignGraphic::Name,

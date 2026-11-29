@@ -6,8 +6,8 @@
 use pdfcraft_engine::toc::{TocEntry, TocScan};
 use pdfcraft_engine::{Edit, LinkAction, LinkStyle, LinkZoom};
 
-use crate::theme::Tokens;
-use crate::{PdfCraftApp, widgets};
+use crate::house_ui::Tokens;
+use crate::{PdfCraftApp, house_ui as widgets};
 
 /// The dialog's state.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -86,32 +86,32 @@ pub fn toc_edit(entries: &[TocEntry], links: bool, bookmarks: bool, top_level: u
 impl PdfCraftApp {
     pub fn open_toc_links(&mut self) {
         let Some((index, _)) = self.active_ids() else { return };
-        let current = self.views.get(index).map_or(0, |v| v.current) + 1;
-        self.toc_draft = TocDraft { from: current.to_string(), links: true, bookmarks: true, ..TocDraft::default() };
+        let current = self.views.get(index).map_or(0, |v| v.current()) + 1;
+        self.house.toc_draft = TocDraft { from: current.to_string(), links: true, bookmarks: true, ..TocDraft::default() };
         self.scan_toc();
-        self.dialog = Some(crate::Dialog::TocLinks);
+        self.house.dialog = Some(crate::house_state::HouseDialog::TocLinks);
     }
 
     /// Read the table of contents again with what the dialog says.
     pub(crate) fn scan_toc(&mut self) {
         let Some((_, id)) = self.active_ids() else { return };
         let Some(doc) = self.session.get(id) else { return };
-        let scan = self.toc_draft.pages(doc.info.pages.len()).map(|pages| doc.table_of_contents(&pages, self.toc_draft.offset()));
+        let scan = self.house.toc_draft.pages(doc.info.pages.len()).map(|pages| doc.table_of_contents(&pages, self.house.toc_draft.offset()));
         if let Some(o) = scan.as_ref().and_then(|s| s.offset)
-            && self.toc_draft.page_one.trim().is_empty()
+            && self.house.toc_draft.page_one.trim().is_empty()
         {
-            self.toc_draft.page_one = (o + 2).to_string();
+            self.house.toc_draft.page_one = (o + 2).to_string();
         }
-        self.toc_draft.scan = scan;
+        self.house.toc_draft.scan = scan;
     }
 
-    pub(crate) fn apply_toc_links(&mut self) {
+    pub(crate) fn apply_toc_links(&mut self, ctx: &egui::Context) {
         let Some((_, id)) = self.active_ids() else { return };
-        let Some(scan) = self.toc_draft.scan.as_ref() else { return };
+        let Some(scan) = self.house.toc_draft.scan.as_ref() else { return };
         let top = self.session.get(id).map_or(0, |d| d.info.outline.len());
         let placed = scan.entries.iter().filter(|e| e.target.is_some()).count();
-        if let Some(edit) = toc_edit(&scan.entries, self.toc_draft.links, self.toc_draft.bookmarks, top)
-            && self.apply_edit(edit)
+        if let Some(edit) = toc_edit(&scan.entries, self.house.toc_draft.links, self.house.toc_draft.bookmarks, top)
+            && self.apply_edit(ctx, edit)
         {
             self.notify_fmt("Linked {n} entries of the table of contents.", &[("n", &placed.to_string())]);
         }
@@ -128,7 +128,7 @@ pub(crate) enum TocAction {
 pub(crate) fn toc_body(ui: &mut egui::Ui, d: &mut TocDraft, t: &Tokens, pages: &[String]) -> Option<TocAction> {
     let mut action = None;
     ui.set_width(600.0);
-    ui.label(egui::RichText::new(tl!("Table of contents to links")).font(crate::theme::semibold(18.0)));
+    ui.label(egui::RichText::new(tl!("Table of contents to links")).font(crate::house_ui::semibold(18.0)));
     ui.add_space(4.0);
     ui.label(
         egui::RichText::new(tl!(
@@ -140,16 +140,16 @@ pub(crate) fn toc_body(ui: &mut egui::Ui, d: &mut TocDraft, t: &Tokens, pages: &
     egui::Grid::new("toc-links").num_columns(2).spacing([18.0, 8.0]).min_col_width(170.0).show(ui, |ui| {
         let l = ui.label(egui::RichText::new(tl!("Table of contents on pages")).color(t.text_muted));
         ui.horizontal(|ui| {
-            let a = ui.add(widgets::line(&mut d.from).desired_width(60.0).background_color(t.field).id_salt(("toc", "from"))).labelled_by(l.id);
+            let a = ui.add(widgets::text_line(&mut d.from).desired_width(60.0).background_color(t.field).id_salt(("toc", "from"))).labelled_by(l.id);
             ui.label(tl!("to"));
-            let b = ui.add(widgets::line(&mut d.to).desired_width(60.0).background_color(t.field).id_salt(("toc", "to")));
+            let b = ui.add(widgets::text_line(&mut d.to).desired_width(60.0).background_color(t.field).id_salt(("toc", "to")));
             if a.lost_focus() || b.lost_focus() {
                 action = Some(TocAction::Rescan);
             }
         });
         ui.end_row();
         let l = ui.label(egui::RichText::new(tl!("The book's page 1 is page")).color(t.text_muted));
-        let r = ui.add(widgets::line(&mut d.page_one).desired_width(60.0).background_color(t.field).id_salt(("toc", "one"))).labelled_by(l.id);
+        let r = ui.add(widgets::text_line(&mut d.page_one).desired_width(60.0).background_color(t.field).id_salt(("toc", "one"))).labelled_by(l.id);
         if r.lost_focus() {
             action = Some(TocAction::Rescan);
         }
@@ -157,8 +157,8 @@ pub(crate) fn toc_body(ui: &mut egui::Ui, d: &mut TocDraft, t: &Tokens, pages: &
     });
     ui.add_space(6.0);
     ui.horizontal(|ui| {
-        ui.add(widgets::checkbox(&mut d.links, tl!("Links over the entries")));
-        ui.add(widgets::checkbox(&mut d.bookmarks, tl!("Bookmarks")));
+        widgets::checkbox(ui, &mut d.links, tl!("Links over the entries"));
+        widgets::checkbox(ui, &mut d.bookmarks, tl!("Bookmarks"));
         if ui.button(tl!("Read again")).clicked() {
             action = Some(TocAction::Rescan);
         }

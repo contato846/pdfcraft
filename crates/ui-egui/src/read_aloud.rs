@@ -10,8 +10,8 @@ use pdfcraft_platform::speech::{SpeechState, VoiceInfo};
 use pdfcraft_render::PageText;
 
 use crate::PdfCraftApp;
-use crate::theme::Tokens;
-use crate::widgets;
+use crate::house_ui::Tokens;
+use crate::house_ui as widgets;
 
 /// What a page's text is spoken as, and for each UTF-16 unit of it the glyph it came from.
 pub fn spoken_text(text: &PageText) -> (String, Vec<usize>) {
@@ -84,27 +84,27 @@ impl Default for ReadAloudPrefs {
 impl PdfCraftApp {
     /// Start reading the active document at its current page (or stop, if it is being read).
     pub fn toggle_read_aloud(&mut self) {
-        if self.reading.is_some() {
+        if self.house.reading.is_some() {
             self.stop_read_aloud();
             return;
         }
         let Some(view) = self.active else { return };
-        let Some((doc, page)) = self.views.get(view).map(|v| (v.id, v.current)) else { return };
+        let Some((doc, page)) = self.views.get(view).map(|v| (v.id, v.current())) else { return };
         let Some(speaker) = pdfcraft_platform::speech::Speaker::new() else {
             self.notify_tr("Read aloud uses the voices of Windows.");
             return;
         };
-        if self.read_prefs.voice.is_none() {
-            self.read_prefs.voice = default_voice(&pdfcraft_platform::speech::Speaker::voices(), crate::i18n::current().code());
+        if self.house.read_prefs.voice.is_none() {
+            self.house.read_prefs.voice = default_voice(&pdfcraft_platform::speech::Speaker::voices(), crate::i18n::current().code());
         }
-        self.reading = Some(Reading { doc, page, units: Vec::new(), utterance: 0, speaker, waiting: true });
+        self.house.reading = Some(Reading { doc, page, units: Vec::new(), utterance: 0, speaker, waiting: true });
         if let Some(v) = self.views.get_mut(view) {
             v.read_page = Some(page);
         }
     }
 
     pub fn stop_read_aloud(&mut self) {
-        if let Some(r) = self.reading.take() {
+        if let Some(r) = self.house.reading.take() {
             r.speaker.stop();
             if let Some(v) = self.views.iter_mut().find(|v| v.id == r.doc) {
                 v.read_page = None;
@@ -114,7 +114,7 @@ impl PdfCraftApp {
     }
 
     pub fn pause_read_aloud(&mut self) {
-        if let Some(r) = &self.reading {
+        if let Some(r) = &self.house.reading {
             match r.speaker.status().state {
                 SpeechState::Paused => r.speaker.resume(),
                 SpeechState::Speaking | SpeechState::Preparing => r.speaker.pause(),
@@ -125,7 +125,7 @@ impl PdfCraftApp {
 
     /// Each frame: start the next page when one is spoken, follow the spoken word.
     pub(crate) fn poll_read_aloud(&mut self, ctx: &egui::Context) {
-        let Some(r) = self.reading.as_mut() else { return };
+        let Some(r) = self.house.reading.as_mut() else { return };
         // The document was closed, or another one took its place.
         let Some(v) = self.views.iter_mut().find(|v| v.id == r.doc) else {
             self.stop_read_aloud();
@@ -134,7 +134,7 @@ impl PdfCraftApp {
         ctx.request_repaint_after(std::time::Duration::from_millis(60));
         let pages = v.page_count();
         if r.waiting {
-            let Some(text) = v.page_text(r.page) else { return };
+            let Some(text) = v.session.texts.get(&r.page).cloned() else { return };
             let (spoken, units) = spoken_text(&text);
             if spoken.trim().is_empty() {
                 // A page without text (a picture, a blank page): on to the next.
@@ -148,9 +148,9 @@ impl PdfCraftApp {
                 return;
             }
             r.units = units;
-            r.utterance = r.speaker.speak(spoken, self.read_prefs.voice.clone(), self.read_prefs.rate);
+            r.utterance = r.speaker.speak(spoken, self.house.read_prefs.voice.clone(), self.house.read_prefs.rate);
             r.waiting = false;
-            if v.current != r.page {
+            if v.current() != r.page {
                 v.go_to_page(r.page);
             }
             return;
@@ -192,7 +192,7 @@ pub fn default_voice(voices: &[VoiceInfo], ui_language: &str) -> Option<String> 
 
 /// The bar shown while reading: pause or resume, stop, voice and speed.
 pub(crate) fn bar(ctx: &egui::Context, app: &mut PdfCraftApp) {
-    let Some(r) = &app.reading else { return };
+    let Some(r) = &app.house.reading else { return };
     let t = Tokens::get(ctx);
     let state = r.speaker.status().state;
     let page = r.page;
@@ -215,18 +215,23 @@ pub(crate) fn bar(ctx: &egui::Context, app: &mut PdfCraftApp) {
                     }
                     ui.add_space(8.0);
                     let current = app
+                        .house
                         .read_prefs
                         .voice
                         .as_deref()
                         .and_then(|id| voices.iter().find(|v| v.id == id))
                         .map_or_else(|| tl!("Default voice").to_string(), |v| v.name.clone());
-                    craft_ui::ComboBox::from_id_salt("read-aloud-voice").selected_text(current).width(220.0).show_ui(ui, |ui| {
+                    ui.menu_button(current, |ui| {
                         for v in &voices {
-                            ui.selectable_value(&mut app.read_prefs.voice, Some(v.id.clone()), format!("{} ({})", v.name, v.language));
+                            let chosen = app.house.read_prefs.voice.as_deref() == Some(v.id.as_str());
+                            if ui.selectable_label(chosen, format!("{} ({})", v.name, v.language)).clicked() {
+                                app.house.read_prefs.voice = Some(v.id.clone());
+                                ui.close();
+                            }
                         }
                     });
                     ui.label(tl!("Speed"));
-                    ui.add(egui::Slider::new(&mut app.read_prefs.rate, pdfcraft_platform::speech::RATES).step_by(0.1).suffix("×"));
+                    ui.add(egui::Slider::new(&mut app.house.read_prefs.rate, pdfcraft_platform::speech::RATES).step_by(0.1).suffix("×"));
                 });
             });
         });

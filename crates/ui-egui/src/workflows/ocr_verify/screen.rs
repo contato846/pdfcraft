@@ -177,6 +177,7 @@ fn engine_label(engine: EngineChoice) -> &'static str {
         EngineChoice::Auto => tl!("Automatic"),
         EngineChoice::Ocrs => tl!("Built-in"),
         EngineChoice::Tesseract => "Tesseract",
+        EngineChoice::Windows => "Windows",
     }
 }
 

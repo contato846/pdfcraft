@@ -17,8 +17,8 @@ use egui::Color32;
 use pdfcraft_engine::DocId;
 use serde_json::{Value, json};
 
-use crate::theme::Tokens;
-use crate::{PdfCraftApp, widgets};
+use crate::house_ui::Tokens;
+use crate::{PdfCraftApp, house_ui as widgets};
 
 /// One HTTP call.
 #[derive(Clone, Debug)]
@@ -206,6 +206,8 @@ pub struct Assistant {
     fetch: Option<Arc<Mutex<ModelFetch>>>,
     pub status: Option<String>,
     show_settings: bool,
+    /// View ▸ Assistant: its window is open.
+    pub open: bool,
 }
 
 impl Assistant {
@@ -452,18 +454,17 @@ pub fn parse_models(provider: Provider, body: &str) -> Result<Vec<String>, Strin
 impl PdfCraftApp {
     /// View ▸ Assistant: open or close the panel.
     pub fn toggle_assistant(&mut self) {
-        let open = self.right == Some(crate::RightPanel::Assistant);
-        self.choose_right_panel(if open { None } else { Some(crate::RightPanel::Assistant) });
+        self.house.assistant.open = !self.house.assistant.open;
     }
 
     /// Ask the question in the input box.
     pub fn assistant_send(&mut self) {
-        let Some(transport) = self.ai_transport.clone() else {
-            self.assistant.status = Some(tl!("The Assistant needs the desktop app to reach the AI.").to_owned());
+        let Some(transport) = self.house.ai_transport.clone() else {
+            self.house.assistant.status = Some(tl!("The Assistant needs the desktop app to reach the AI.").to_owned());
             return;
         };
         let Some((index, id)) = self.active_ids() else { return };
-        let a = &mut self.assistant;
+        let a = &mut self.house.assistant;
         let question = a.input.trim().to_owned();
         if question.is_empty() || a.run.is_some() {
             return;
@@ -483,8 +484,8 @@ impl PdfCraftApp {
         let source = doc.export_source();
         let title = doc.info.title.clone().filter(|t| !t.trim().is_empty()).unwrap_or_else(|| doc.name.clone());
         let n = doc.info.pages.len();
-        let current = self.views.get(index).map_or(0, |v| v.current);
-        let a = &mut self.assistant;
+        let current = self.views.get(index).map_or(0, |v| v.current());
+        let a = &mut self.house.assistant;
         if a.doc != Some(id) {
             a.turns.clear();
             a.doc = Some(id);
@@ -502,7 +503,7 @@ impl PdfCraftApp {
         let progress = Arc::new(Mutex::new(Progress::default()));
         a.run = Some(progress.clone());
         let p = progress.clone();
-        let ctx = self.ctx.clone();
+        let wake = self.wake.clone();
         let work = move || {
             let mut exporter = pdfcraft_engine::export::Exporter::from_source(source);
             let texts: Vec<(usize, String)> = pages.iter().map(|&pg| (pg, exporter.text(pg).unwrap_or_default())).collect();
@@ -543,9 +544,7 @@ impl PdfCraftApp {
                     s.error = Some(e);
                     return false;
                 }
-                if let Some(ctx) = &ctx {
-                    ctx.request_repaint();
-                }
+                wake.wake();
                 !piece.done
             });
             if let Ok(mut s) = p.lock() {
@@ -560,9 +559,7 @@ impl PdfCraftApp {
                 }
                 s.done = true;
             }
-            if let Some(ctx) = &ctx {
-                ctx.request_repaint();
-            }
+            wake.wake();
         };
         #[cfg(not(target_arch = "wasm32"))]
         std::thread::Builder::new().name("pdfcraft-assistant".into()).spawn(work).ok();
@@ -572,7 +569,7 @@ impl PdfCraftApp {
 
     /// Each frame: copy the answer so far into the conversation.
     pub(crate) fn poll_assistant(&mut self) {
-        let a = &mut self.assistant;
+        let a = &mut self.house.assistant;
         if let Some(run) = a.run.clone() {
             let Ok(s) = run.lock() else {
                 a.run = None;
@@ -622,7 +619,7 @@ impl PdfCraftApp {
 
     /// Stop the answer being written (what came so far stays).
     pub fn assistant_stop(&mut self) {
-        if let Some(run) = &self.assistant.run
+        if let Some(run) = &self.house.assistant.run
             && let Ok(mut s) = run.lock()
         {
             s.cancel = true;
@@ -631,8 +628,8 @@ impl PdfCraftApp {
     }
 
     pub(crate) fn assistant_fetch_models(&mut self) {
-        let Some(transport) = self.ai_transport.clone() else { return };
-        let a = &mut self.assistant;
+        let Some(transport) = self.house.ai_transport.clone() else { return };
+        let a = &mut self.house.assistant;
         let provider = a.settings.provider;
         if provider.needs_key() && a.settings.keys[provider.index()].trim().is_empty() {
             a.status = Some(tl!("Enter your API key for this AI first.").to_owned());
@@ -641,7 +638,7 @@ impl PdfCraftApp {
         let call = models_request(&a.settings, provider);
         let fetch = Arc::new(Mutex::new(ModelFetch { provider: Some(provider), result: None }));
         a.fetch = Some(fetch.clone());
-        let ctx = self.ctx.clone();
+        let wake = self.wake.clone();
         let work = move || {
             let mut body = String::new();
             let result = transport(&call, &mut |_, line: &str| {
@@ -662,9 +659,7 @@ impl PdfCraftApp {
             if let Ok(mut s) = fetch.lock() {
                 s.result = Some(result);
             }
-            if let Some(ctx) = &ctx {
-                ctx.request_repaint();
-            }
+            wake.wake();
         };
         #[cfg(not(target_arch = "wasm32"))]
         std::thread::Builder::new().name("pdfcraft-assistant-models".into()).spawn(work).ok();
@@ -811,6 +806,35 @@ impl Skin {
 }
 
 /// The Assistant panel, dressed as the chosen AI's own chat ([`Skin`]).
+/// View ▸ Assistant: its window, beside the pages, while it is open.
+pub(crate) fn window(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+    if !app.house.assistant.open {
+        return;
+    }
+    let ctx = ui.ctx().clone();
+    let t = Tokens::get(&ctx);
+    let has_transport = app.house.ai_transport.is_some();
+    let mut open = true;
+    let mut action = None;
+    egui::Window::new(tl!("Assistant")).open(&mut open).default_size([380.0, 520.0]).min_width(300.0).resizable(true).show(&ctx, |ui| {
+        action = panel(ui, &t, &mut app.house.assistant, has_transport);
+    });
+    if !open {
+        app.house.assistant.open = false;
+    }
+    match action {
+        Some(PanelAction::Send) => app.assistant_send(),
+        Some(PanelAction::Stop) => app.assistant_stop(),
+        Some(PanelAction::FetchModels) => app.assistant_fetch_models(),
+        Some(PanelAction::GoToPage(page)) => {
+            if let Some(view) = app.active.and_then(|i| app.views.get_mut(i)) {
+                view.go_to_page(page);
+            }
+        }
+        None => {}
+    }
+}
+
 pub(crate) fn panel(ui: &mut egui::Ui, t: &Tokens, a: &mut Assistant, has_transport: bool) -> Option<PanelAction> {
     let skin = Skin::of(a.settings.provider, ui.visuals().dark_mode);
     let mut tk = *t;
@@ -847,15 +871,15 @@ fn panel_body(ui: &mut egui::Ui, t: &Tokens, skin: &Skin, a: &mut Assistant, has
     ui.horizontal(|ui| {
         let (dot, _) = ui.allocate_exact_size(egui::vec2(12.0, 12.0), egui::Sense::hover());
         ui.painter().circle_filled(dot.center(), 5.0, skin.accent);
-        craft_ui::ComboBox::from_id_salt("assistant-provider").selected_text(tl!(s.provider.label())).width(ui.available_width() - 34.0).show_ui(
-            ui,
-            |ui| {
-                for p in Provider::ALL {
-                    ui.selectable_value(&mut s.provider, p, tl!(p.label()));
+        ui.menu_button(tl!(s.provider.label()), |ui| {
+            for p in Provider::ALL {
+                if ui.selectable_label(s.provider == p, tl!(p.label())).clicked() {
+                    s.provider = p;
+                    ui.close();
                 }
-            },
-        );
-        if crate::icons::button(ui, "settings-2", 26.0, a.show_settings, tl!("Assistant settings")).clicked() {
+            }
+        });
+        if widgets::icon_button(ui, "settings-2", a.show_settings, tl!("Assistant settings")).clicked() {
             a.show_settings = !a.show_settings;
         }
     });
@@ -867,17 +891,17 @@ fn panel_body(ui: &mut egui::Ui, t: &Tokens, skin: &Skin, a: &mut Assistant, has
             if p.needs_key() {
                 ui.label(egui::RichText::new(tl!("API key")).small().color(t.text_muted));
                 ui.add(
-                    widgets::line(&mut s.keys[p.index()])
+                    widgets::text_line(&mut s.keys[p.index()])
                         .password(true)
                         .desired_width(f32::INFINITY)
                         .background_color(t.field)
                         .id_salt(("ai-key", p.index())),
                 );
                 ui.hyperlink_to(egui::RichText::new(tl!("Get a key")).small(), p.key_page());
-                ui.add(widgets::checkbox(&mut s.remember_keys, tl!("Remember the keys on this computer")));
+                widgets::checkbox(ui, &mut s.remember_keys, tl!("Remember the keys on this computer"));
             } else {
                 ui.label(egui::RichText::new(tl!("Ollama address")).small().color(t.text_muted));
-                ui.add(widgets::line(&mut s.ollama_url).desired_width(f32::INFINITY).background_color(t.field).id_salt("ai-ollama"));
+                ui.add(widgets::text_line(&mut s.ollama_url).desired_width(f32::INFINITY).background_color(t.field).id_salt("ai-ollama"));
             }
             ui.add_space(4.0);
             ui.label(egui::RichText::new(tl!("Model")).small().color(t.text_muted));
@@ -886,22 +910,22 @@ fn panel_body(ui: &mut egui::Ui, t: &Tokens, skin: &Skin, a: &mut Assistant, has
                 let model = &mut s.models[p.index()];
                 if list.is_empty() {
                     ui.add(
-                        widgets::line(model).desired_width(ui.available_width() - 34.0).background_color(t.field).id_salt(("ai-model", p.index())),
+                        widgets::text_line(model).desired_width(ui.available_width() - 34.0).background_color(t.field).id_salt(("ai-model", p.index())),
                     );
                 } else {
-                    craft_ui::ComboBox::from_id_salt(("ai-models", p.index()))
-                        .selected_text(model.as_str())
-                        .width(ui.available_width() - 34.0)
-                        .show_ui(ui, |ui| {
-                            for m in list {
-                                ui.selectable_value(model, m.clone(), m);
+                    ui.menu_button(model.clone(), |ui| {
+                        for m in list {
+                            if ui.selectable_label(model == m, m).clicked() {
+                                *model = m.clone();
+                                ui.close();
                             }
-                        });
+                        }
+                    });
                 }
                 let fetching = a.fetch.is_some();
                 if ui
                     .add_enabled_ui(!fetching && has_transport, |ui| {
-                        crate::icons::button(ui, "rotate-cw", 26.0, false, tl!("Refresh the model list"))
+                        widgets::icon_button(ui, "rotate-cw", false, tl!("Refresh the model list"))
                     })
                     .inner
                     .clicked()
@@ -983,7 +1007,7 @@ fn panel_body(ui: &mut egui::Ui, t: &Tokens, skin: &Skin, a: &mut Assistant, has
         } else if (ui
             .add_enabled(
                 !a.input.trim().is_empty(),
-                egui::Button::new(egui::RichText::new(tl!("Send")).color(skin.on_accent).font(crate::theme::medium(12.5)))
+                egui::Button::new(egui::RichText::new(tl!("Send")).color(skin.on_accent).font(crate::house_ui::medium(12.5)))
                     .fill(skin.accent)
                     .corner_radius(egui::CornerRadius::same(14))
                     .min_size(egui::vec2(64.0, 28.0)),

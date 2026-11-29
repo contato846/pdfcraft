@@ -222,6 +222,10 @@ pub struct DocView {
     /// Cut pages whose notice the reader dismissed: a page cut later shows it again.
     cut_notice_dismissed: std::collections::BTreeSet<usize>,
     pub find: Option<Find>,
+    /// View ▸ Read aloud: the page being read (its text layer is asked for first) and the word
+    /// being spoken (page, glyphs), which the page marks.
+    pub read_page: Option<usize>,
+    pub read_word: Option<(usize, std::ops::Range<usize>)>,
     page_count: usize,
     /// Page sizes (width, height) in points (view space, unrotated by the view), for the page transforms.
     page_sizes: Vec<(f32, f32)>,
@@ -627,6 +631,8 @@ impl DocView {
             full_screen_fill: true,
             cut_notice_dismissed: Default::default(),
             find: None,
+            read_page: None,
+            read_word: None,
             page_count: info.pages.len(),
             page_sizes: info.pages.iter().map(|p| (p.width, p.height)).collect(),
             auto_ocr_tried: Default::default(),
@@ -1736,7 +1742,11 @@ pub fn document_area_at(app: &mut PdfCraftApp, index: usize, rect: Rect, ui: &mu
     }
     view.session.move_background.prepare(ui.ctx(), doc, &view.session.content, scale);
 
-    let find_marks: Vec<TextMark> = view.find.as_ref().map(Find::marks).unwrap_or_default();
+    let mut find_marks: Vec<TextMark> = view.find.as_ref().map(Find::marks).unwrap_or_default();
+    // Read aloud: the word being spoken is marked as the current match is.
+    if let Some((page, glyphs)) = view.read_word.clone() {
+        find_marks.push(TextMark::new(page, glyphs, true));
+    }
     let present_at = presenting.then_some(presenter::PresentAt {
         current: view.view.current,
         display: view.view.display,
@@ -1937,7 +1947,11 @@ pub fn document_area_at(app: &mut PdfCraftApp, index: usize, rect: Rect, ui: &mu
         view.session.text_queue =
             Some(JobQueue::new(app.host.jobs_shared().clone(), wake, QueueOptions { name: "text-layers", ..QueueOptions::default() }));
     }
-    let (visible_pages, rest_pages) = text_demand(view, out.visible.clone(), chosen == QuickTool::Hand);
+    let (visible_pages, mut rest_pages) = text_demand(view, out.visible.clone(), chosen == QuickTool::Hand);
+    // Read aloud: the page being read, then the next one, ahead of the rest.
+    if let Some(p) = view.read_page {
+        rest_pages.splice(0..0, [p, p.saturating_add(1)]);
+    }
     view.want_text(&app.session, &visible_pages, &rest_pages);
 
     find_bar(view, info.pages.len(), rect, tool == QuickTool::EditText && can_modify, ui);
