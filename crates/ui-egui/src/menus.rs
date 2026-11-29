@@ -164,6 +164,10 @@ const THEMES: &[&str] = &["view.theme.system", "view.theme.light", "view.theme.d
 const PANES: &[&str] = &["view.side_panel", "view.tools_pane", "view.split"];
 const PANE_COMMANDS: &[&str] = &["comment.list", "form.fields", "ui.dock.reset"];
 const MODES: &[&str] = &["view.full_screen", "view.read_mode", crate::viewer_prefs::TOGGLE];
+/// This build's reading aids: Read aloud and the Assistant.
+const READING: &[&str] = &["view.read_aloud", "view.read_aloud.pause", "view.assistant"];
+/// This build's rulers: one row of the View menu, which is long already.
+const RULERS: &[&str] = &["view.rulers", "view.rulers.help"];
 const PAGES: &[&str] = &[
     "page.organize",
     SEP,
@@ -179,6 +183,7 @@ const PAGES: &[&str] = &[
     "page.rotate_ccw",
     "page.rotate_dialog",
     "page.reverse",
+    "page.split_spreads",
     SEP,
     "page.crop",
     "page.boxes",
@@ -397,6 +402,8 @@ impl PdfCraftApp {
         view.extend(list(PANE_COMMANDS, &mut used));
         view.push(Node::Separator);
         view.extend(list(MODES, &mut used));
+        view.extend(list(READING, &mut used));
+        view.push(Node::submenu(tl!("Rulers"), list(RULERS, &mut used)));
         view.push(Node::submenu(tl!("Display theme"), list(THEMES, &mut used)));
         view.push(Node::Separator);
         view.push(Node::submenu(tl!("Tools"), self.tools_menu(&used, mac)));
@@ -479,6 +486,11 @@ impl PdfCraftApp {
                         let actions: &[&'static str] = if tool.actions.is_empty() { std::slice::from_ref(&tool.command) } else { tool.actions };
                         for &id in actions {
                             if commands::command(id).is_none() || used.contains(&id) || seen.contains(&id) {
+                                continue;
+                            }
+                            // This build's own group repeats a few everyday tools as shortcuts:
+                            // in the menu they stay under their own group only.
+                            if group.id == "house" && listed_elsewhere(id) {
                                 continue;
                             }
                             seen.push(id);
@@ -659,4 +671,9 @@ mod tests {
         assert!(bar.find(&CommandRef::new(NO_RECENT)).is_some(), "an empty list shows a placeholder");
         assert!(bar.find(&CommandRef::new("file.clear_recent")).is_none());
     }
+}
+
+/// Whether a group other than this build's own lists `id`.
+fn listed_elsewhere(id: &str) -> bool {
+    TOOL_GROUPS.iter().filter(|g| g.id != "house").flat_map(|g| g.sections).flat_map(|s| s.items).any(|t| t.command == id || t.actions.contains(&id))
 }

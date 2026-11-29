@@ -112,15 +112,6 @@ pub(crate) struct Updates {
 }
 
 impl Updates {
-    /// The Updates dialog is over the window: the pages take no keys meanwhile.
-    pub(crate) fn prompt_open(&self) -> bool {
-        self.open
-    }
-
-    /// The app is closing. Nothing waits for the exit here: an update is applied by its own
-    /// button, which restarts the app itself.
-    pub(crate) fn exiting(&mut self) {}
-
     /// A release of another build, with a download the app can install: what the Update now
     /// button needs.
     fn installable(&self, build_sha: Option<&str>) -> Option<&Release> {
@@ -274,7 +265,7 @@ pub(crate) fn dialog(app: &mut PdfCraftApp, ctx: &egui::Context) {
     let mut install: Option<String> = None;
     let mut restart = false;
     let installable = app.house.updates.installable(app.house.build_sha).cloned();
-    let modal = egui::Modal::new(egui::Id::new("house-updates")).show(ctx, |ui| {
+    let modal = egui::Modal::new(egui::Id::unique("house-updates")).show(ctx, |ui| {
         ui.set_width(440.0);
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new(tl!("Check for updates")).font(theme::semibold(16.0)));

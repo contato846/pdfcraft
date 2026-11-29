@@ -878,7 +878,9 @@ impl PdfCraftApp {
             self.window_preferences_frame(&ctx);
             self.process_pending_edits(&ctx);
         }
-        // Dialogs and notices show in full screen too: a refused field value or a failed save must be seen.
+        // This build's background work, then the dialogs. Dialogs and notices show in full screen too: a refused
+        // field value or a failed save must be seen.
+        crate::house_state::frame(self, &ctx);
         dialogs::show(self, ui);
         crate::notices::show(self, ui);
         // A notice or progress change made after the notices' turn (a finished job's result) is posted next pass: ask for it.

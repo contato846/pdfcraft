@@ -374,6 +374,10 @@ impl PdfCraftApp {
     }
 
     fn execute_unguarded(&mut self, ctx: &egui::Context, id: &str) -> bool {
+        // This build's own commands first: its updater takes Help ▸ Check for updates.
+        if let Some(done) = crate::house_state::command(self, id) {
+            return done;
+        }
         // Paste is the framework's clipboard command, not a registered one: the pages take what
         // the clipboard holds (objects, a picture or comment text).
         if id == crate::menus::PASTE {

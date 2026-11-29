@@ -65,20 +65,57 @@ pub struct House {
     pub run_inline: bool,
 }
 
+/// This build's commands. `None`: `id` is not one of them.
+pub(crate) fn command(app: &mut PdfCraftApp, id: &str) -> Option<bool> {
+    match id {
+        "house.finish" => app.open_finish_publisher(),
+        "house.proof" => app.open_author_proof(),
+        "house.drm_social" => app.open_drm_social(),
+        "house.toc_links" => app.open_toc_links(),
+        "house.initials" => app.open_initial_every_page(),
+        "page.split_spreads" => app.open_split_spreads(),
+        "view.read_aloud" => app.toggle_read_aloud(),
+        "view.read_aloud.pause" => app.pause_read_aloud(),
+        "view.assistant" => app.toggle_assistant(),
+        "view.rulers" => app.toggle_rulers(),
+        "view.rulers.help" => app.show_rulers_help(),
+        // This fork updates itself from its own releases, never from the original's.
+        "help.check_updates" => app.house_check_for_updates(),
+        _ => return None,
+    }
+    Some(true)
+}
+
+/// Each pass, before the windows: what this build's background work has finished.
+pub(crate) fn frame(app: &mut PdfCraftApp, ctx: &egui::Context) {
+    app.house_check_for_updates_at_start();
+    app.poll_updates();
+    app.poll_read_aloud(ctx);
+    app.poll_spreads(ctx);
+    app.poll_assistant();
+    let open: Vec<pdfcraft_engine::DocId> = app.views.iter().map(|v| v.id).collect();
+    app.house.rulers.keep_only(&open);
+}
+
 /// This build's dialog, while one is open: drawn over the window, and acted on when it is
 /// confirmed.
 pub(crate) fn windows(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
+    let ctx = ui.ctx().clone();
+    // What is shown beside the pages whether or not a dialog is open.
+    read_aloud::bar(&ctx, app);
+    rulers::help_window(app, &ctx);
+    assistant::window(app, ui);
+    updates::dialog(app, &ctx);
     let Some(dialog) = app.house.dialog else { return };
     // A dialog is about the open document: without one it has nothing to say.
     if app.active_ids().is_none() {
         app.house.dialog = None;
         return;
     }
-    let ctx = ui.ctx().clone();
     let t = Tokens::get(&ctx);
     let mut confirmed = false;
     let mut closed = false;
-    let shown = egui::Modal::new(egui::Id::new(("house-dialog", dialog as u8))).show(&ctx, |ui| match dialog {
+    let shown = egui::Modal::new(egui::Id::unique(("house-dialog", dialog as u8))).show(&ctx, |ui| match dialog {
         HouseDialog::SplitSpreads => {
             let (ok, cancel) = spreads_ui::body(ui, app, &t);
             (confirmed, closed) = (ok, ok || cancel);

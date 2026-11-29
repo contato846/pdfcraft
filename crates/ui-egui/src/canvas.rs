@@ -1633,6 +1633,13 @@ fn text_demand(view: &DocView, visible: std::ops::Range<usize>, hand: bool) -> (
 /// Draws the document tab at `index` in the room left in `ui`: [`document_area_at`] with the available rect.
 pub fn document_area(app: &mut PdfCraftApp, index: usize, ui: &mut egui::Ui) {
     let rect = ui.available_rect_before_wrap();
+    // View ▸ Rulers: the pages get what the two strips leave, and the rulers are drawn once the pages are, so they
+    // know where each page ended up.
+    if crate::rulers::shown(app, index) {
+        let _ = document_area_at(app, index, crate::rulers::body(rect), ui);
+        crate::rulers::show(app, index, ui, rect);
+        return;
+    }
     // The output is for callers that place two views (Compare); a whole tab has nothing to sync.
     let _ = document_area_at(app, index, rect, ui);
 }
