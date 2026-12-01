@@ -139,6 +139,7 @@ fn title_bar(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
             doc_tabs::strip(app, ui, Place::Main);
         })
         .output;
+    crate::house_state::note_bar(ui.ctx(), ui.min_rect());
     if out.close_requested {
         app.request_quit(&ctx);
     }

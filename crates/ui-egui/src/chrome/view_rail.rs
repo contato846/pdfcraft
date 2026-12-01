@@ -91,6 +91,7 @@ pub(crate) fn show(app: &mut PdfCraftApp, ui: &mut Ui) {
         for command in [
             "view.layout.single",
             "view.layout.two_up",
+            "view.layout.book",
             "view.continuous",
             "view.page_gaps",
             "view.layout.cover",

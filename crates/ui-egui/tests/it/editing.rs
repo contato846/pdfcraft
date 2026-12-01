@@ -12431,3 +12431,31 @@ fn a_modified_click_away_from_a_cropped_picture_applies_its_crop() {
         assert!(keep.iter().zip(visible).all(|(a, b)| (a - b).abs() < 0.5), "{mods:?}: the crop is applied: {visible:?}");
     }
 }
+
+/// Book view: two pages side by side with page 1 alone on the right, so every odd page is on the
+/// right and every even page on the left; Two-page view puts page 1 on the left again.
+#[test]
+fn book_view_puts_odd_pages_on_the_right() {
+    let mut h = harness(4, |_| {});
+    let rect = |h: &Harness<'static, PdfCraftApp>, page: usize| {
+        h.state().views[0].visible_page_rects().into_iter().find(|(p, _)| *p == page).map(|(_, r)| r)
+    };
+    assert!(h.execute("view.layout.book"));
+    h.run_steps(4);
+    let middle = h.state().views[0].viewport_rect().center().x;
+    let first = rect(&h, 0).expect("page 1 is shown");
+    assert!(first.left() >= middle - 1.0, "page 1 stands alone on the right: {first:?}, middle {middle}");
+    // Page 2 is on the next spread: not beside page 1, whether or not the spreads scroll into view.
+    assert!(rect(&h, 1).is_none_or(|second| second.top() >= first.bottom() - 1.0), "page 2 is not beside page 1");
+    h.state_mut().views[0].go_to_page(1);
+    h.run_steps(4);
+    let (even, odd) = (rect(&h, 1).expect("page 2"), rect(&h, 2).expect("page 3"));
+    assert!(even.right() <= odd.left() + 1.0, "page 2 on the left of page 3: {even:?} {odd:?}");
+    // Two-page view is the other arrangement, and each of the two says which one is on.
+    assert!(h.execute("view.layout.two_up"));
+    h.run_steps(4);
+    h.state_mut().views[0].go_to_page(0);
+    h.run_steps(4);
+    let (one, two) = (rect(&h, 0).expect("page 1"), rect(&h, 1).expect("page 2"));
+    assert!(one.right() <= two.left() + 1.0, "page 1 on the left of page 2: {one:?} {two:?}");
+}

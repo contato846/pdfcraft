@@ -219,6 +219,8 @@ pub const COMMANDS: &[CommandSpec] = &[
     // The palette still runs them.
     c("view.layout.single", "Single page", None, None, Document, "file-text"),
     c("view.layout.two_up", "Two-page view", None, None, Document, "columns-2"),
+    // Two pages as a printed book lies open: page 1 alone on the right, so every odd page is on the right.
+    c("view.layout.book", "Book view (odd pages on the right)", None, None, Document, "book-open"),
     c("view.continuous", "Continuous scrolling", None, None, Document, "swap_vertical"),
     c("view.page_gaps", "Show gaps between pages", None, None, Document, "swap_vertical"),
     c("view.layout.cover", "Show cover page in two-page view", None, None, TwoPageView, "bookmark"),

@@ -113,6 +113,7 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     });
     // A right-click on the bar chooses what it shows.
     let bar = ui.min_rect();
+    crate::house_state::note_bar(ui.ctx(), bar);
     crate::house_state::bar_menu(app, ui, bar);
     if app.palette_open {
         let ctx = ui.ctx().clone();

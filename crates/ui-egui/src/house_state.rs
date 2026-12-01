@@ -45,6 +45,8 @@ pub struct House {
     pub(crate) bar_menu: Option<egui::Pos2>,
     /// How far the floating toolbar stands aside for the left ruler.
     pub(crate) toolbar_shift: f32,
+    /// Whether the bars' cursor rule is on the window yet.
+    pub(crate) cursor_rule: bool,
     /// Sign as ▸ Keep as my default.
     pub sign_default: Option<sign_ui::SignDefault>,
     pub finish_draft: house::FinishDraft,
@@ -96,6 +98,9 @@ pub(crate) fn command(app: &mut PdfCraftApp, id: &str) -> Option<bool> {
 
 /// Each pass, before the windows: what this build's background work has finished.
 pub(crate) fn frame(app: &mut PdfCraftApp, ctx: &egui::Context) {
+    if !std::mem::replace(&mut app.house.cursor_rule, true) {
+        ctx.add_plugin(BarCursor);
+    }
     app.house_check_for_updates_at_start();
     app.poll_updates();
     app.poll_read_aloud(ctx);
@@ -371,5 +376,68 @@ pub(crate) fn bar_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui, bar: egui::Rect
     let outside = ctx.input(|i| i.pointer.any_pressed()) && pointer.is_some_and(|p| !shown.response.rect.contains(p));
     if close || outside {
         app.house.bar_menu = None;
+    }
+}
+
+/// The bars at the top of the window this pass (the title bar and the bar under it), and the pass
+/// they were drawn in.
+#[derive(Clone, Copy)]
+struct Bars {
+    pass: u64,
+    area: egui::Rect,
+}
+
+fn bars_id() -> egui::Id {
+    egui::Id::unique("house-top-bars")
+}
+
+/// Note that a top bar took `rect` this pass.
+pub(crate) fn note_bar(ctx: &egui::Context, rect: egui::Rect) {
+    let pass = ctx.cumulative_pass_nr();
+    ctx.data_mut(|d| {
+        let before = d.get_temp::<Bars>(bars_id()).filter(|b| b.pass == pass);
+        let area = before.map_or(rect, |b| b.area.union(rect));
+        d.insert_temp(bars_id(), Bars { pass, area });
+    });
+}
+
+/// The cursor to show in place of `asked` with the pointer at `at`: over the top bars, the hand
+/// that says "this moves the window" gives way to the arrow. The bars' buttons lie over the band
+/// the window is dragged by, so the hand showed over every one of them, and Windows draws that
+/// hand as the four-way arrow of moving an object.
+fn bar_cursor(asked: egui::CursorIcon, at: Option<egui::Pos2>, bars: Option<egui::Rect>) -> egui::CursorIcon {
+    let over = matches!((at, bars), (Some(at), Some(bars)) if bars.contains(at));
+    if over && asked == egui::CursorIcon::Grab { egui::CursorIcon::Default } else { asked }
+}
+
+/// Applies [`bar_cursor`] to what each pass asks of the platform.
+struct BarCursor;
+
+impl egui::Plugin for BarCursor {
+    fn debug_name(&self) -> &'static str {
+        "house.bar_cursor"
+    }
+
+    fn output_hook(&mut self, ctx: &egui::Context, output: &mut egui::FullOutput) {
+        let bars = ctx.data(|d| d.get_temp::<Bars>(bars_id())).map(|b| b.area);
+        let at = ctx.pointer_latest_pos();
+        output.platform_output.cursor_icon = bar_cursor(output.platform_output.cursor_icon, at, bars);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::bar_cursor;
+    use egui::{CursorIcon, Rect, pos2};
+
+    #[test]
+    fn the_move_hand_gives_way_to_the_arrow_over_the_bars_only() {
+        let bars = Some(Rect::from_min_max(pos2(0.0, 0.0), pos2(800.0, 70.0)));
+        assert_eq!(bar_cursor(CursorIcon::Grab, Some(pos2(300.0, 20.0)), bars), CursorIcon::Default);
+        // A grip elsewhere keeps its hand, and other cursors over the bars are left alone.
+        assert_eq!(bar_cursor(CursorIcon::Grab, Some(pos2(300.0, 200.0)), bars), CursorIcon::Grab);
+        assert_eq!(bar_cursor(CursorIcon::Text, Some(pos2(300.0, 20.0)), bars), CursorIcon::Text);
+        assert_eq!(bar_cursor(CursorIcon::Grabbing, Some(pos2(300.0, 20.0)), bars), CursorIcon::Grabbing);
+        assert_eq!(bar_cursor(CursorIcon::Grab, None, bars), CursorIcon::Grab);
     }
 }

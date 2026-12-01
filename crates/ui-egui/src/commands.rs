@@ -556,9 +556,16 @@ impl PdfCraftApp {
                     }
                 }
             }
-            "view.layout.single" | "view.layout.two_up" => {
+            "view.layout.single" | "view.layout.two_up" | "view.layout.book" => {
                 if let Some(v) = active.and_then(|i| self.views.get_mut(i)) {
                     v.view.display = if id == "view.layout.single" { PageDisplay::Single } else { PageDisplay::TwoUp };
+                    // The two two-page layouts differ in where page 1 stands: on the left, beside page 2, or alone
+                    // on the right as a book's first page is, which puts every odd page on the right.
+                    match id {
+                        "view.layout.two_up" => v.view.cover = false,
+                        "view.layout.book" => v.view.cover = true,
+                        _ => {}
+                    }
                     v.view.go_to(v.current());
                 }
             }
