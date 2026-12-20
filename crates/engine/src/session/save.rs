@@ -306,6 +306,15 @@ impl Session {
     pub fn update_trust(&mut self, change: impl FnOnce(&mut TrustStore)) {
         let mut trust = (*self.trust).clone();
         change(&mut trust);
+        // The user's own list is what the store holds besides the built-in roots, which are kept
+        // in it while they are on, whatever `change` did to the certificates.
+        let builtin = if self.builtin_roots_off { Vec::new() } else { pdfcraft_sign::roots::builtin() };
+        self.user_trust = trust.certs.iter().filter(|c| !builtin.iter().any(|r| r.raw == c.raw)).cloned().collect();
+        for root in builtin {
+            if !trust.certs.iter().any(|c| c.raw == root.raw) {
+                trust.certs.push(root);
+            }
+        }
         self.trust = Arc::new(trust);
         self.revalidate_signatures();
     }
@@ -319,14 +328,7 @@ impl Session {
     /// The trusted certificates validation reads, from the user's list and the built-in roots,
     /// then every open document revalidated against them. The loaded trust lists stay as they are.
     pub(crate) fn rebuild_trust(&mut self) {
-        let mut certs = self.user_trust.clone();
-        if !self.builtin_roots_off {
-            for root in pdfcraft_sign::roots::builtin() {
-                if !certs.iter().any(|c| c.raw == root.raw) {
-                    certs.push(root);
-                }
-            }
-        }
+        let certs = self.user_trust.clone();
         self.update_trust(|trust| trust.certs = certs);
     }
 

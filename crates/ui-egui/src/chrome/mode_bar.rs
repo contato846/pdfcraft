@@ -109,7 +109,12 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
                 // The items chosen for the bar follow the workspaces: Edit metadata, Use a certificate, tool groups.
                 for item in bar_items.iter().filter(|i| i.as_str() != "house") {
                     if let Some((label, command)) = crate::chrome::bar_item_target(item) {
-                        Button::command(command).label(tl!(label)).variant(craft::theme::Variant::GHOST).show(ui);
+                        // Several items run the same command (a tool group) with different arguments: each needs its own id.
+                        Button::command(command)
+                            .id_salt(("bar-item", item.as_str()))
+                            .label(tl!(label))
+                            .variant(craft::theme::Variant::GHOST)
+                            .show(ui);
                     }
                 }
             });
@@ -117,7 +122,8 @@ pub(super) fn show(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     // A right-click on the bar chooses what it shows.
     let bar = ui.min_rect();
     crate::house_state::note_bar(ui.ctx(), bar);
-    crate::house_state::bar_menu(app, ui, bar);
+    // Where a right-click opens the chooser; it is drawn once a pass, with this build's windows.
+    app.house.bar_rect = Some(bar);
     if app.palette_open {
         let ctx = ui.ctx().clone();
         let entries = palette_entries(app, &ctx);

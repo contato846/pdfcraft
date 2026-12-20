@@ -20,7 +20,9 @@ use egui::Color32;
 use super::edit::{actions_menu, edit_panel, stamp_palette};
 use super::{Availability, LeftPanel, PdfCraftApp, TOOL_GROUPS, ToolGroup, ToolItem, catalog};
 
-const COLLAPSED_TOOLS: usize = 14;
+// This build's own group (Custom) comes first, so the list shows one more: the original's fourteen
+// stay in it.
+const COLLAPSED_TOOLS: usize = 15;
 
 /// The pin part of a tool row.
 const PIN: TrailingPart = TrailingPart::new(0);

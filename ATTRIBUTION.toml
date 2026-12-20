@@ -2378,7 +2378,7 @@ licence = "MIT OR Apache-2.0"
 licence_file = "LICENSE-MIT"
 kind = "translation"
 usage = "Read before the craft-i18n catalogs by crates/ui-egui/src/i18n.rs (HOUSE_FILES)"
-sha256 = "ac51a5f947ea99c4f9266bc004fde666ef8367533bec20aa952684c56b693a19"
+sha256 = "bd19bd1bcbfbddb1f351a2305bfb59f47a3b39b0c0bc5cb24ad30aecd60d4e59"
 
 [[asset]]
 path = "crates/ui-egui/src/i18n/house/ro.tsv"

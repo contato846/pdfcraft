@@ -84,7 +84,7 @@ fn geometry(h: &Harness<'static, PdfCraftApp>) -> (egui::Rect, f32, egui::Pos2) 
     let view = &h.state().views[0];
     let page = view.page_screen_rect(0).expect("the first page is on screen");
     let area = view.viewport_rect();
-    (page, page.width() / 200.0, area.min - egui::vec2(11.0, 11.0))
+    (page, page.width() / 200.0, area.min - egui::vec2(10.0, 10.0))
 }
 
 #[test]

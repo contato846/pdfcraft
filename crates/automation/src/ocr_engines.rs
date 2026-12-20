@@ -84,7 +84,9 @@ impl Automation {
                 "auto" | "automatic" | "ensemble" => settings.engine = EngineChoice::Auto,
                 _ => {
                     model = Some(addon_name(e).map_err(|c| {
-                        ToolError::InvalidArgs(format!("unsupported engine {e:?}: not ocrs, tesseract, windows or auto, and not an add-on name ({c})"))
+                        ToolError::InvalidArgs(format!(
+                            "unsupported engine {e:?}: not ocrs, tesseract, windows or auto, and not an add-on name ({c})"
+                        ))
                     })?)
                 }
             }

@@ -20,7 +20,7 @@ use crate::house_ui::Tokens;
 use crate::{PdfCraftApp, house_ui as widgets};
 
 /// How thick each ruler is.
-const THICK: f32 = 22.0;
+const THICK: f32 = crate::canvas::rulers::RULER_THICKNESS;
 /// How close to a guide's mark on the ruler a press takes hold of that guide.
 const GRAB: f32 = 5.0;
 /// The most guides one document keeps (a drag past it changes nothing).

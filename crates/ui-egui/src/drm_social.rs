@@ -371,10 +371,10 @@ impl DrmDraft {
         } else {
             crate::i18n::fmt(doc_tl("This document, {title}, was issued exclusively for {name}."), &[("title", &title), ("name", self.name.trim())])
         };
-        // The issuer stands on a line of its own, as a label: inside the sentence its name would
-        // need an article, and so a gender, in the languages that have one.
+        // The issuer is a paragraph of its own, set apart as the others are, and a label: inside the
+        // sentence its name would need an article, and so a gender, in the languages that have one.
         if !self.issuer.trim().is_empty() {
-            first.push('\n');
+            first.push_str("\n\n");
             first.push_str(&crate::i18n::fmt(doc_tl("Issuer: {issuer}."), &[("issuer", self.issuer.trim())]));
         }
         vec![
@@ -754,15 +754,15 @@ mod tests {
     /// The issuer is named on a line of its own under the opening sentence, never inside it
     /// (where its name would need an article); without an issuer the line is not there.
     #[test]
-    fn the_issuer_is_a_line_of_its_own_in_the_licence() {
+    fn the_issuer_is_a_paragraph_of_its_own_in_the_licence() {
         let mut d = DrmDraft { name: "Ana Souza".into(), title: "Manual".into(), issuer: "Acme".into(), ..DrmDraft::default() };
         let first = d.licence().remove(0);
-        assert_eq!(first, "This document, “Manual”, was issued exclusively for Ana Souza.\nIssuer: Acme.");
+        assert_eq!(first, "This document, “Manual”, was issued exclusively for Ana Souza.\n\nIssuer: Acme.");
         d.issuer = "  ".into();
         assert_eq!(d.licence().remove(0), "This document, “Manual”, was issued exclusively for Ana Souza.");
         d.title.clear();
         d.issuer = "Acme".into();
-        assert_eq!(d.licence().remove(0), "This document was issued exclusively for Ana Souza.\nIssuer: Acme.");
+        assert_eq!(d.licence().remove(0), "This document was issued exclusively for Ana Souza.\n\nIssuer: Acme.");
     }
 
     #[test]

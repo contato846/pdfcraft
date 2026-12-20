@@ -43,6 +43,8 @@ pub struct House {
     pub own_chrome: bool,
     /// Where the mode bar's chooser is open (a right-click on the bar).
     pub(crate) bar_menu: Option<egui::Pos2>,
+    /// Where the mode bar was last drawn: a right-click there opens the chooser.
+    pub(crate) bar_rect: Option<egui::Rect>,
     /// How far the floating toolbar stands aside for the left ruler.
     pub(crate) toolbar_shift: f32,
     /// Whether the bars' cursor rule is on the window yet.
@@ -119,6 +121,9 @@ pub(crate) fn windows(app: &mut PdfCraftApp, ui: &mut egui::Ui) {
     read_aloud::bar(&ctx, app);
     rulers::help_window(app, &ctx);
     assistant::window(app, ui);
+    if let Some(bar) = app.house.bar_rect {
+        bar_menu(app, ui, bar);
+    }
     updates::dialog(app, &ctx);
     let Some(dialog) = app.house.dialog else { return };
     // A dialog is about the open document: without one it has nothing to say.
@@ -347,7 +352,8 @@ pub(crate) fn bar_menu(app: &mut PdfCraftApp, ui: &mut egui::Ui, bar: egui::Rect
             ui.separator();
             let mut toggle = |ui: &mut egui::Ui, id: String, label: &str| {
                 let mut on = app.house.bar_items.contains(&id);
-                if crate::house_ui::checkbox(ui, &mut on, tl!(label)) {
+                // One id per item: the framework's check boxes need distinct ones.
+                if ui.push_id(("bar-menu", id.as_str()), |ui| crate::house_ui::checkbox(ui, &mut on, tl!(label))).inner {
                     if on {
                         app.house.bar_items.push(id);
                     } else {

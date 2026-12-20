@@ -61,11 +61,11 @@ mod dialogs;
 pub mod house_ui;
 pub mod read_aloud;
 pub mod rulers;
+mod shown_boxes;
 mod spreads_ui;
 pub mod toc_ui;
 #[path = "house_updates.rs"]
 pub mod updates;
-mod shown_boxes;
 pub use edit_text_ui::{CropMode, ImageSelection};
 mod editing;
 mod home;

@@ -40,11 +40,13 @@ pub(crate) fn add_text(doc: &mut Document, page: usize, words: &[PlacedWord]) ->
     validate_words(words)?;
     let guard = !words.is_empty() && words.iter().all(|w| w.source == GUARD_SOURCE);
     // Keep the existing Latin layout, including Helvetica's proportional advance widths.
-    if !guard && words.iter().all(|w| {
-        w.text
-            .chars()
-            .all(|c| matches!(c, '\u{20}'..='\u{7e}' | '\u{a0}'..='\u{ff}' | '€' | '‚' | '„' | '…' | '‘' | '’' | '“' | '”' | '•' | '–' | '—' | '™'))
-    }) {
+    if !guard
+        && words.iter().all(|w| {
+            w.text.chars().all(
+                |c| matches!(c, '\u{20}'..='\u{7e}' | '\u{a0}'..='\u{ff}' | '€' | '‚' | '„' | '…' | '‘' | '’' | '“' | '”' | '•' | '–' | '—' | '™'),
+            )
+        })
+    {
         pdfcraft_edit::stamp(doc, page, "OCR", pdfcraft_ocr::text_layer(words, &pdfcraft_fonts::TextPlan::default()))?;
         return Ok(());
     }

@@ -8239,7 +8239,11 @@ fn the_mode_bar_offers_metadata_certificate_and_chosen_tools() {
 /// page itself they open as documents, as before.
 #[test]
 fn files_dropped_on_page_thumbnails_are_inserted_there() {
-    let mut h = harness(3, |app| app.choose_right_panel(Some(pdfcraft_ui_egui::RightPanel::Pages)));
+    // Small thumbnails: files held over a grid scroll it while the pointer is within a row of its edge.
+    let mut h = harness(3, |app| {
+        app.choose_right_panel(Some(pdfcraft_ui_egui::RightPanel::Pages));
+        app.set_option(&egui::Context::default(), "thumbnail-zoom", "50").unwrap();
+    });
     h.run_steps(3);
     // Files held over the top half of page 2's thumbnail: between pages 1 and 2.
     let thumb = panel_thumb_rect(&h, "Page 2");

@@ -378,6 +378,20 @@ pub(super) fn validate_into(context: SignatureValidation<'_>, v: &Dict) {
     }
 }
 
+/// The signature may embed the signer's certificate without its issuers. The built-in
+/// intermediate authorities can supply them; they vouch for nothing by themselves, so the longer
+/// chain is returned only when it reaches a certificate the trust store holds.
+fn chain_through_built_in_intermediates(
+    cert: &Certificate,
+    embedded: &[Certificate],
+    trust: &TrustStore,
+    at: Option<Time>,
+) -> Option<(Vec<Certificate>, Option<Detail>)> {
+    let (longer, why) = build_chain_noted(cert, embedded.iter().chain(trust.anchors()).chain(crate::roots::intermediates().iter()), at);
+    let longer: Vec<Certificate> = longer.into_iter().cloned().collect();
+    longer.iter().any(|c| trust.source_of(c).is_some()).then_some((longer, why))
+}
+
 /// The verdict once the signature value has been checked: chain and trust, the signing time
 /// against the certificate's validity, and what later revisions changed.
 fn finish_validation(context: SignatureValidation<'_>, verified: VerifiedSignature<'_>) {
@@ -390,17 +404,12 @@ fn finish_validation(context: SignatureValidation<'_>, verified: VerifiedSignatu
     let mut chain: Vec<Certificate> = chain.into_iter().cloned().collect();
     // The first trusted certificate going up the chain, and what makes it trusted.
     let mut anchor = chain.iter().find_map(|c| trust.source_of(c).map(|s| (c.display_name(), s)));
-    if anchor.is_none() {
-        // The signature may embed the signer's certificate without its issuers. The built-in
-        // intermediate authorities can supply them; they vouch for nothing by themselves, so
-        // the longer chain is kept only when it reaches a certificate the trust store holds.
-        let (longer, why) = build_chain_noted(&cert, embedded.iter().chain(trust.anchors()).chain(crate::roots::intermediates().iter()), at);
-        let longer: Vec<Certificate> = longer.into_iter().cloned().collect();
-        if let Some(found) = longer.iter().find_map(|c| trust.source_of(c).map(|s| (c.display_name(), s))) {
-            chain = longer;
-            anchor = Some(found);
-            refused = why;
-        }
+    if anchor.is_none()
+        && let Some((longer, why)) = chain_through_built_in_intermediates(&cert, embedded, trust, at)
+    {
+        chain = longer;
+        anchor = chain.iter().find_map(|c| trust.source_of(c).map(|s| (c.display_name(), s)));
+        refused = why;
     }
     let trusted = anchor.is_some();
     info.chain = chain;

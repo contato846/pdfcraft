@@ -57,24 +57,6 @@ pub fn validate_document_input(bytes: &[u8]) -> Result<(), String> {
     names(bytes).map(|_| ())
 }
 
-/// Whether OS/2 `fsType` allows embedding the outlines in a document that stays editable.
-/// Bits 1 to 3 should be exclusive, but fonts in the wild set several (the TeX Gyre faces carry
-/// 0x000C: Preview & Print plus Editable). The OpenType specification resolves that in favour of
-/// the least restrictive bit (OS/2 versions 0 to 2) and gives Restricted only to the value 2
-/// alone, so an Editable bit wins over Preview & Print or Restricted. Applied whatever the OS/2
-/// version, since later versions only forbid setting several bits. Bitmap-only (0x0200) still
-/// refuses: there are no outlines to embed.
-fn permits_editable_embedding(fs_type: u16) -> bool {
-    const RESTRICTED: u16 = 0x0002;
-    const PREVIEW_AND_PRINT: u16 = 0x0004;
-    const EDITABLE: u16 = 0x0008;
-    const BITMAP_ONLY: u16 = 0x0200;
-    if fs_type & BITMAP_ONLY != 0 {
-        return false;
-    }
-    fs_type & EDITABLE != 0 || fs_type & (RESTRICTED | PREVIEW_AND_PRINT) == 0
-}
-
 /// Validate before allocating any PDF objects, so an invalid font cannot partly mutate a doc.
 pub fn validate(bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > 16 << 20 {
@@ -313,16 +295,12 @@ mod tests {
         bytes
     }
 
+    /// This build does not enforce the OS/2 `fsType` embedding bits: its user relies on the
+    /// licences of the fonts they embed (see `validate`). Whatever the bits say, the face is taken.
     #[test]
-    fn several_embedding_bits_resolve_to_the_least_restrictive() {
-        // The TeX Gyre faces: Preview & Print and Editable.
-        assert!(validate(&inter_with_fs_type(0x000C)).is_ok());
-        assert!(validate(&inter_with_fs_type(0x000A)).is_ok(), "Editable over Restricted");
-        assert!(validate(&inter_with_fs_type(0x0000)).is_ok(), "Installable");
-        assert!(validate(&inter_with_fs_type(0x0008)).is_ok());
-        assert!(validate(&inter_with_fs_type(0x0108)).is_ok(), "no subsetting: the full program is embedded anyway");
-        for refused in [0x0002, 0x0004, 0x0006, 0x0208, 0x0200] {
-            assert!(validate(&inter_with_fs_type(refused)).is_err(), "{refused:#06x}");
+    fn embedding_bits_do_not_refuse_a_font() {
+        for bits in [0x000C, 0x000A, 0x0000, 0x0008, 0x0108, 0x0002, 0x0004, 0x0006, 0x0208, 0x0200] {
+            assert!(validate(&inter_with_fs_type(bits)).is_ok(), "{bits:#06x}");
         }
     }
 
