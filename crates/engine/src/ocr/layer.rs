@@ -30,10 +30,17 @@ pub(crate) fn validate_words<'a>(words: impl IntoIterator<Item = &'a PlacedWord>
     Ok(count)
 }
 
+/// The source of words that guard a document against AI tools (DRM Social's structural
+/// instruction). They are written like a text layer, with two differences: marked as an artifact,
+/// which assistive technology skips, and beneath the page's own content, so a reader that goes
+/// through the content in order meets them first.
+pub const GUARD_SOURCE: &str = "guard";
+
 pub(crate) fn add_text(doc: &mut Document, page: usize, words: &[PlacedWord]) -> Result<(), EditError> {
     validate_words(words)?;
+    let guard = !words.is_empty() && words.iter().all(|w| w.source == GUARD_SOURCE);
     // Keep the existing Latin layout, including Helvetica's proportional advance widths.
-    if words.iter().all(|w| {
+    if !guard && words.iter().all(|w| {
         w.text
             .chars()
             .all(|c| matches!(c, '\u{20}'..='\u{7e}' | '\u{a0}'..='\u{ff}' | '€' | '‚' | '„' | '…' | '‘' | '’' | '“' | '”' | '•' | '–' | '—' | '™'))
@@ -99,7 +106,7 @@ pub(crate) fn add_text(doc: &mut Document, page: usize, words: &[PlacedWord]) ->
     // `3 Tr` and the font are graphics state, which `ET` doesn't reset: like
     // `pdfcraft_ocr::text_layer` (#3029), the text is drawn inside `q … Q` so the invisible
     // rendering mode cannot leak into later content streams on the page.
-    let mut content = String::from("/OCR BMC\nq\nBT\n3 Tr\n");
+    let mut content = String::from(if guard { "/Artifact BMC\nq\nBT\n3 Tr\n" } else { "/OCR BMC\nq\nBT\n3 Tr\n" });
     for w in words {
         let count = w.text.chars().count();
         if count == 0 || w.up[0].hypot(w.up[1]) <= 0.0 || w.across[0].hypot(w.across[1]) <= 0.0 {
@@ -140,6 +147,10 @@ pub(crate) fn add_text(doc: &mut Document, page: usize, words: &[PlacedWord]) ->
         }
     }
     content.push_str("ET\nQ\nEMC\n");
-    pdfcraft_edit::stamp(doc, page, "OCR", content.into_bytes())?;
+    if guard {
+        pdfcraft_edit::stamp_behind(doc, page, "Guard", content.into_bytes())?;
+    } else {
+        pdfcraft_edit::stamp(doc, page, "OCR", content.into_bytes())?;
+    }
     Ok(())
 }
