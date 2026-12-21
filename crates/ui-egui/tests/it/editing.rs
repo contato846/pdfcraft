@@ -10727,7 +10727,7 @@ fn initial_every_page_says_why_a_one_page_document_has_nothing_to_initial() {
 #[test]
 fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
     use pdfcraft_engine::Edit;
-    use pdfcraft_ui_egui::drm_social::{DEFAULT_COLOR, DEFAULT_TEXT_COLOR, DrmStyle};
+    use pdfcraft_ui_egui::drm_social::{DEFAULT_COLOR, DEFAULT_DIAGONAL_COLOR, DEFAULT_TEXT_COLOR, DrmStyle};
     let mut h = harness(2, |_| {});
     let id = h.state().views[0].id;
     assert!(h.execute("house.drm_social"));
@@ -10737,7 +10737,7 @@ fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
         let d = &mut h.state_mut().house.drm_draft;
         assert_eq!(
             (d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color),
-            (DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_COLOR, DEFAULT_TEXT_COLOR)
+            (DEFAULT_COLOR, DEFAULT_DIAGONAL_COLOR, DEFAULT_COLOR, DEFAULT_TEXT_COLOR)
         );
         d.name = "Ana Souza".into();
         (d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color) = (line, across, title, text);
@@ -10771,6 +10771,32 @@ fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
     assert_eq!((d.color, d.diagonal_color, d.licence_title_color, d.licence_text_color), (line, across, title, text));
     assert!(d.in_header && !d.allow_printing, "the marks and the printing choice too");
     assert!(d.name.is_empty(), "never the licensee");
+}
+
+/// DRM Social: each colour shows as `#RRGGBB`, and typing a code there sets the colour; the
+/// field keeps what is being typed until it is a colour.
+#[test]
+fn drm_social_colours_are_typed_in_hexadecimal() {
+    use pdfcraft_ui_egui::drm_social::DEFAULT_DIAGONAL_COLOR;
+    let mut h = harness(2, |_| {});
+    assert!(h.execute("house.drm_social"));
+    h.run_steps(3);
+    let field = h.get_by_role_and_label(Role::TextInput, "Name across the page");
+    assert_eq!(field.value().as_deref(), Some("#122E47"), "the default, as a code");
+    field.focus();
+    h.run_steps(1);
+    h.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    h.get_by_role_and_label(Role::TextInput, "Name across the page").type_text("#00");
+    h.run_steps(2);
+    assert_eq!(h.state().house.drm_draft.diagonal_color, DEFAULT_DIAGONAL_COLOR, "half a code is not a colour");
+    assert_eq!(h.get_by_role_and_label(Role::TextInput, "Name across the page").value().as_deref(), Some("#00"), "and stays as typed");
+    h.get_by_role_and_label(Role::TextInput, "Name across the page").type_text("8000");
+    h.run_steps(2);
+    assert_eq!(h.state().house.drm_draft.diagonal_color, [0.0, 128.0 / 255.0, 0.0]);
+    if let Ok(dir) = std::env::var("PDFCRAFT_DRM_SHOTS") {
+        let _gpu = crate::gpu();
+        h.render().unwrap().save(std::path::Path::new(&dir).join("drm-colours.png")).unwrap();
+    }
 }
 
 /// View ▸ Read aloud is a command (menu and House tools). Where the system has no voices this

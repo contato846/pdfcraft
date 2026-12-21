@@ -33,11 +33,11 @@ pub struct DrmDraft {
     pub date: String,
     /// The permissions password: 8 letters and digits made when the dialog opens; editable.
     pub password: String,
-    /// The colour of the licensee's line at the top and bottom of the pages: red unless changed.
+    /// The colour of the licensee's line at the top and bottom of the pages: [`DEFAULT_COLOR`] unless changed.
     pub color: [f64; 3],
-    /// The colour of the name across the page: red unless changed.
+    /// The colour of the name across the page: [`DEFAULT_DIAGONAL_COLOR`] unless changed.
     pub diagonal_color: [f64; 3],
-    /// The colours of the licence page: its title (red unless changed) and its text (near black).
+    /// The colours of the licence page: its title ([`DEFAULT_COLOR`] unless changed) and its text (black).
     pub licence_title_color: [f64; 3],
     pub licence_text_color: [f64; 3],
     /// Where the licensee's line goes: the top of each page, the bottom, and the name across the
@@ -66,7 +66,7 @@ impl Default for DrmDraft {
             date: String::new(),
             password: String::new(),
             color: DEFAULT_COLOR,
-            diagonal_color: DEFAULT_COLOR,
+            diagonal_color: DEFAULT_DIAGONAL_COLOR,
             licence_title_color: DEFAULT_COLOR,
             licence_text_color: DEFAULT_TEXT_COLOR,
             in_header: false,
@@ -124,10 +124,38 @@ pub fn clear_offset(page: Raster<'_>, from_top: bool, start: f64, height: f64, l
     start
 }
 
-/// The marks' colour until changed: a dark red that reads on paper and on screen.
-pub const DEFAULT_COLOR: [f64; 3] = [0.78, 0.09, 0.09];
-/// The licence page's text unless changed: near black.
-pub const DEFAULT_TEXT_COLOR: [f64; 3] = [0.15, 0.15, 0.15];
+/// A colour written as `0xRRGGBB`.
+pub const fn rgb(hex: u32) -> [f64; 3] {
+    [((hex >> 16) & 0xFF) as f64 / 255.0, ((hex >> 8) & 0xFF) as f64 / 255.0, (hex & 0xFF) as f64 / 255.0]
+}
+
+/// The header and footer line and the licence title until changed: #174DC7.
+pub const DEFAULT_COLOR: [f64; 3] = rgb(0x17_4D_C7);
+/// The name across the page until changed: #122E47.
+pub const DEFAULT_DIAGONAL_COLOR: [f64; 3] = rgb(0x12_2E_47);
+/// The licence page's text unless changed: black.
+pub const DEFAULT_TEXT_COLOR: [f64; 3] = rgb(0x00_00_00);
+
+/// `c` as `#RRGGBB`, the way the dialog shows it.
+pub fn to_hex(c: [f64; 3]) -> String {
+    let [r, g, b] = c.map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8);
+    format!("#{r:02X}{g:02X}{b:02X}")
+}
+
+/// A colour typed as `#RRGGBB` or `#RGB`, with or without the `#`, in either case; anything else
+/// is not a colour.
+pub fn parse_hex(text: &str) -> Option<[f64; 3]> {
+    let digits = text.trim().trim_start_matches('#');
+    if !digits.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    let hex = match digits.len() {
+        6 => u32::from_str_radix(digits, 16).ok()?,
+        3 => digits.chars().try_fold(0u32, |acc, c| Some((acc << 8) | (c.to_digit(16)? * 0x11)))?,
+        _ => return None,
+    };
+    Some(rgb(hex))
+}
 
 /// The look of a licensed copy that is kept from one copy to the next: the colours, which marks
 /// go on the pages, and whether printing is allowed. Kept in this computer's settings.
@@ -597,6 +625,32 @@ impl PdfCraftApp {
 }
 
 /// Returns (create, cancel).
+/// The colour as `#RRGGBB`, to read and to type: while the field has the focus it keeps what is
+/// typed, and each time that is a colour the colour follows; otherwise it shows the colour.
+fn hex_field(ui: &mut egui::Ui, colour: &mut [f64; 3], salt: &str, t: &Tokens) -> egui::Response {
+    let id = ui.make_persistent_id(("drm-hex", salt));
+    let mut text = ui.data(|d| d.get_temp::<String>(id)).unwrap_or_else(|| to_hex(*colour));
+    let r = ui.add(
+        widgets::text_line(&mut text)
+            .id(id.with("edit"))
+            .desired_width(80.0)
+            .font(egui::TextStyle::Monospace)
+            .background_color(t.field)
+            .char_limit(7),
+    );
+    if r.changed()
+        && let Some(c) = parse_hex(&text)
+    {
+        *colour = c;
+    }
+    if r.has_focus() {
+        ui.data_mut(|d| d.insert_temp(id, text));
+    } else {
+        ui.data_mut(|d| d.remove::<String>(id));
+    }
+    r
+}
+
 pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool, bool) {
     ui.set_width(560.0);
     ui.label(egui::RichText::new(tl!("DRM Social")).font(crate::house_ui::semibold(18.0)));
@@ -647,7 +701,7 @@ pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool
         widgets::checkbox(ui, &mut d.ai_guard, tl!("Turn on structural prompt injection"));
         ui.end_row();
         ui.label(egui::RichText::new(tl!("Colours")).color(t.text_muted));
-        ui.horizontal_wrapped(|ui| {
+        egui::Grid::new(("drm", "colours")).num_columns(3).spacing([8.0, 4.0]).show(ui, |ui| {
             for (label, colour) in [
                 ("Header and footer line", &mut d.color),
                 ("Name across the page", &mut d.diagonal_color),
@@ -656,7 +710,8 @@ pub(crate) fn drm_body(ui: &mut egui::Ui, d: &mut DrmDraft, t: &Tokens) -> (bool
             ] {
                 let l = ui.label(tl!(label));
                 crate::house_ui::color_button(ui, colour).labelled_by(l.id);
-                ui.add_space(8.0);
+                hex_field(ui, colour, label, t).labelled_by(l.id);
+                ui.end_row();
             }
         });
         ui.end_row();
@@ -763,6 +818,20 @@ mod tests {
         d.title.clear();
         d.issuer = "Acme".into();
         assert_eq!(d.licence().remove(0), "This document was issued exclusively for Ana Souza.\n\nIssuer: Acme.");
+    }
+
+    #[test]
+    fn colours_are_read_and_written_in_hexadecimal() {
+        assert_eq!(to_hex(DEFAULT_COLOR), "#174DC7");
+        assert_eq!(to_hex(DEFAULT_DIAGONAL_COLOR), "#122E47");
+        assert_eq!(to_hex(DEFAULT_TEXT_COLOR), "#000000");
+        for typed in ["#122e47", "122E47", " #122E47 "] {
+            assert_eq!(parse_hex(typed), Some(DEFAULT_DIAGONAL_COLOR), "{typed:?}");
+        }
+        assert_eq!(parse_hex("#fff").map(to_hex).as_deref(), Some("#FFFFFF"));
+        for not_a_colour in ["", "#", "#12345", "#1234567", "#12G456", "+12345", "red"] {
+            assert_eq!(parse_hex(not_a_colour), None, "{not_a_colour:?}");
+        }
     }
 
     #[test]
