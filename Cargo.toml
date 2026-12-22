@@ -226,3 +226,8 @@ vello_common = { path = "vendor/vello_common" }
 vello_cpu = { path = "vendor/vello_cpu" }
 
 # END port-kit framework patch
+
+# craft-pages with one patch (see vendor/README.md): in book view a last page alone stands on the left.
+# Keep its craft-libs `rev` the same as the one above.
+[patch."https://github.com/storytold/craft-libs"]
+craft-pages = { path = "vendor/craft-pages" }

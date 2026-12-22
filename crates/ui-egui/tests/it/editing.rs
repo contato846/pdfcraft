@@ -10773,6 +10773,29 @@ fn drm_social_colours_are_separate_and_kept_for_the_next_copy() {
     assert!(d.name.is_empty(), "never the licensee");
 }
 
+/// Book view: a document that ends on an even page has that page alone on the last spread, on the
+/// left where an even page belongs, in line with the even pages above it; continuous or not.
+#[test]
+fn book_view_puts_a_last_even_page_on_the_left() {
+    let mut h = harness(4, |_| {});
+    assert!(h.execute("view.layout.book"));
+    for continuous in [true, false] {
+        h.state_mut().views[0].view.continuous = continuous;
+        h.state_mut().views[0].go_to_page(1);
+        h.run_steps(4);
+        let left = |h: &Harness<'static, PdfCraftApp>, page: usize| {
+            h.state().views[0].visible_page_rects().into_iter().find(|(p, _)| *p == page).map(|(_, r)| r).expect("the page is shown")
+        };
+        let second = left(&h, 1);
+        h.state_mut().views[0].go_to_page(3);
+        h.run_steps(4);
+        let last = left(&h, 3);
+        let middle = h.state().views[0].viewport_rect().center().x;
+        assert!(last.right() <= middle + 1.0, "continuous {continuous}: page 4 is left of the middle: {last:?}, middle {middle}");
+        assert!((last.left() - second.left()).abs() < 1.0, "continuous {continuous}: in line with page 2: {last:?} {second:?}");
+    }
+}
+
 /// DRM Social: each colour shows as `#RRGGBB`, and typing a code there sets the colour; the
 /// field keeps what is being typed until it is a colour.
 #[test]
